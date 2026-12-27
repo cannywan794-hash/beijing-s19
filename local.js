@@ -77,6 +77,15 @@ window.northArmyOutdated = (result, input) => {
       input?.start < input?.day4 &&
       input?.milFarm3 > 0 &&
       ((result.militaryRevision ?? 0) < 2 ||
+        ((result.militaryRevision ?? 0) < 4 &&
+          !result.partial &&
+          input.career === "store" &&
+          !input.rankingEnabled &&
+          input.balanceAllocation &&
+          input.milFarm3 === 2 &&
+          input.milFarm4 === 2 &&
+          input.militaryMode3 === "auto" &&
+          input.militaryMode4 === "auto") ||
         ((result.militaryRevision ?? 0) < 3 &&
           input.career === "store" &&
           input.milFarm4 > 0 &&
@@ -168,6 +177,10 @@ window.localRender = (root, result, input, selected) => {
   const alternate =
     (day === 4 || day === 3 || day === 2) && option?.timeline && option;
   const useAlternate = alternate && result.useAlternate;
+  const earlierBarracks =
+    day === 3 &&
+    alternate &&
+    alternate.chapter14At < result.routes.fastest.chapter14At;
   const quick = day === 2 && useAlternate && result.quickComparison;
   const comparisonAt = quick?.at ?? result.comparisonAt;
   const improved = (day === 4 || day === 3) && result.investmentAlternatives;
@@ -1631,6 +1644,21 @@ window.localRender = (root, result, input, selected) => {
           "　" +
           changeTime(result.routes.fastest.end, alternate.end),
       );
+    } else if (id === "fastest" && earlierBarracks) {
+      const current = routes.fastest;
+      routeSwitch(
+        "data-local-alt",
+        "useAlternate",
+        useAlternate ? "优先第15章" : "优先第14章",
+        "切换后第14章 " +
+          changeTime(current.chapter14At, other.chapter14At) +
+          "，第15章 " +
+          changeTime(current.chapterAt, other.chapterAt) +
+          "。全部达标 " +
+          changeTime(current.end, other.end) +
+          "。",
+        useAlternate ? "当前优先升军营，先过第14章" : "当前优先过第15章",
+      );
     } else if (id === "fastest" && other) {
       const sameEnd = day === 3 && result.routes.fastest.end === alternate.end;
       const researchTime = (route) =>
@@ -1703,9 +1731,11 @@ window.localRender = (root, result, input, selected) => {
                 : day === 2
                   ? " 打开最速过章可查看提前升满第二石工所的方案。"
                   : day === 3
-                    ? result.earlierResearch
-                      ? " 最速过章还可提前升资源地 5 级。"
-                      : " 最速过章另有更早达成全部目标的顺序。"
+                    ? earlierBarracks
+                      ? " 最速过章可切换为优先过第14章。"
+                      : result.earlierResearch
+                        ? " 最速过章还可提前升资源地 5 级。"
+                        : " 最速过章另有更早达成全部目标的顺序。"
                     : " 最速过章还有更早的备选顺序。"
               : "")) +
         "</p>",
