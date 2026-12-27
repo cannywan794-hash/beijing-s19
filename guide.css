@@ -1,3 +1,54 @@
+.north-rank-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  line-height: 1.7;
+}
+.north-rank-result > p {
+  margin: 0;
+}
+.north-rank-result > p:first-child {
+  color: var(--ink-2);
+  padding: 12px 16px;
+  background: var(--verd-soft);
+  border-left: 3px solid var(--verd);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+}
+.north-rank-result > p:first-child strong {
+  display: block;
+  color: var(--verd);
+  font: 700 36px/1.2 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+}
+.north-rank-result summary {
+  padding-block: 10px;
+  min-height: 44px;
+}
+.north-rank-balance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.north-rank-balance div + div {
+  border-left: 1px solid var(--hair-strong);
+}
+.north-rank-balance dt,
+.north-rank-balance small {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.north-rank-balance dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
 .north-rank-army {
   background: var(--surface);
   border-left: 3px solid var(--verd);

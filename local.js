@@ -1153,13 +1153,13 @@ window.localRender = (root, result, input, selected) => {
           (k === "自选资源" ? " " + fmt(n) + " 万" : " × " + Number(n)),
       )
       .join("，");
-    panel.innerHTML =
-      day === 4
-        ? ui.day4(dayFourView({ ...result, routes }, input), input, {
-            grouped: true,
-            selected: key,
-          })
-        : common(r, key);
+    const fourth = day === 4 && dayFourView({ ...result, routes }, input);
+    panel.innerHTML = fourth
+      ? ui.day4(fourth, input, {
+          grouped: true,
+          selected: key,
+        })
+      : common(r, key);
     const hero = panel.querySelector(".result-hero");
     if (r.ranking && armyOption) rankingArmy(hero, r);
     const picker = hero?.querySelector(".route-actions");
@@ -1167,6 +1167,44 @@ window.localRender = (root, result, input, selected) => {
       picker.setAttribute("role", "group");
       picker.setAttribute("aria-label", "查看规划路线");
       picker.classList.toggle("four-routes", picker.children.length === 4);
+    }
+    // The day-four renderer puts the ordinary route comparison above the
+    // ranking when that tab is selected. Keep the tabs in place and surface
+    // the ranking itself, including its own cutoff, resources and timeline.
+    if (fourth && r.ranking && picker) {
+      const timeline = panel.querySelector("[data-rank-timeline]");
+      const card = timeline?.closest("article");
+      const title = card?.querySelector(".card-head");
+      const score = card?.querySelector("p");
+      if (title && score && card !== hero) {
+        const detail = document.createElement("section");
+        detail.className = "north-rank-result";
+        const balance = document.createElement("dl");
+        balance.className = "north-rank-balance";
+        balance.setAttribute("aria-label", "截止时剩余资源");
+        balance.innerHTML = ["木材", "铁矿", "石料"]
+          .map((name, i) => {
+            const n = Number((e.stock[i] / 10000).toFixed(2));
+            return (
+              "<div><dt>剩余" +
+              name +
+              "</dt><dd>" +
+              n +
+              "<small> 万</small></dd></div>"
+            );
+          })
+          .join("");
+        const scope = document.createElement("p");
+        scope.className = "hint";
+        scope.textContent =
+          fourth.ranking.scope +
+          (unused.自选资源
+            ? " 未分配赛季资源 " + fmt(unused.自选资源) + " 万。"
+            : "");
+        detail.append(score, balance, scope, timeline);
+        hero.replaceChildren(title, picker, detail);
+        card.remove();
+      }
     }
     const tip = hero?.querySelector("[data-manual-tip]");
     if (tip) {
@@ -1246,13 +1284,17 @@ window.localRender = (root, result, input, selected) => {
           ? "<small>已完成扩展搜索</small>"
           : '<button type="button" class="secondary" data-local-more>继续优化</button>') +
         '</div><p class="offline-note">' +
-        esc(result.note) +
-        (useInvestment && !improved[id] ? " 当前对比采用本地备选收益。" : "") +
-        (alternate && id !== "fastest"
-          ? useAlternate
-            ? " 当前对比使用最速过章的备选顺序。"
-            : " 最速过章还有更早的备选顺序。"
-          : "") +
+        (day === 4 && r.ranking
+          ? "冲榜只看截止前的新增繁荣。过章时间和资源收益请切换到其他路线查看。"
+          : esc(result.note) +
+            (useInvestment && !improved[id]
+              ? " 当前对比采用本地备选收益。"
+              : "") +
+            (alternate && id !== "fastest"
+              ? useAlternate
+                ? " 当前对比使用最速过章的备选顺序。"
+                : " 最速过章还有更早的备选顺序。"
+              : "")) +
         "</p>",
     );
     const remaining =
@@ -1392,6 +1434,7 @@ window.localRender = (root, result, input, selected) => {
         );
         if (!submit || submit.disabled || root.dataset.state === "stale")
           return;
+        root.dataset.refiningRoute = key;
         window.localRefining = true;
         try {
           submit.click();
@@ -1407,8 +1450,15 @@ window.localRender = (root, result, input, selected) => {
           write(el.dataset.economicRoute);
         };
   };
+  const resume =
+    result.refined && !result.selectedRoute
+      ? root.dataset.refiningRoute
+      : undefined;
+  delete root.dataset.refiningRoute;
   const key =
-    selected ?? Object.keys(ids).find((k) => ids[k] === result.selectedRoute);
+    resume ??
+    selected ??
+    Object.keys(ids).find((k) => ids[k] === result.selectedRoute);
   write(
     routes[ids[key]] &&
       !(
@@ -1423,6 +1473,15 @@ window.localRender = (root, result, input, selected) => {
           ? "ordinary"
           : "investment",
   );
+  // The fourth-day form also persists its own selection through a delegated
+  // click listener. Synchronize it once, only if this route still exists.
+  if (
+    day === 4 &&
+    resume &&
+    selected !== resume &&
+    result.selectedRoute === ids[resume]
+  )
+    panel.querySelector('[data-economic-route][aria-pressed="true"]')?.click();
 };
 // The existing chapter 16–17 renderer expects typed actions and a comparison balance.
 function dayFourView(result, input) {

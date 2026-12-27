@@ -15,6 +15,31 @@
     for (let i = this.length - 1; i >= 0; i--)
       if (test.call(context, this[i], i, this)) return this[i];
   });
+  define(Object, "fromEntries", function(entries) {
+    const result = {};
+    for (const [key, value] of entries)
+      Object.defineProperty(result, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+    return result;
+  });
+  define(Array.prototype, "flat", function(depth = 1) {
+    const result = [];
+    function append(items, remaining) {
+      items.forEach((item) => {
+        if (remaining > 0 && Array.isArray(item)) append(item, remaining - 1);
+        else result.push(item);
+      });
+    }
+    append(this, Math.trunc(depth));
+    return result;
+  });
+  define(Array.prototype, "flatMap", function(fn, context) {
+    return this.map(fn, context).flat();
+  });
   define(
     Object,
     "hasOwn",
