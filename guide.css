@@ -1089,3 +1089,41 @@ body:before,
 .north-energy-used {
   white-space: nowrap;
 }
+
+.result-hero .north-route-switch {
+  padding: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+.north-route-switch strong {
+  display: block;
+  color: var(--verd);
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+.north-route-switch small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+@media (max-width: 480px) {
+  .result-hero .north-route-switch {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+  }
+  .result-hero .north-route-switch .secondary {
+    width: 100%;
+    min-height: 44px;
+  }
+  :root .tool-content .local-native .result-hero .time-cards {
+    gap: 5px;
+  }
+  :root .tool-content .local-native .result-hero .time-card {
+    padding: 9px 4px;
+    text-align: center;
+  }
+  :root .tool-content .local-native .result-hero .time-card span {
+    font-size: 12px;
+  }
+}

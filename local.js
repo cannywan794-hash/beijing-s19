@@ -1299,82 +1299,93 @@ window.localRender = (root, result, input, selected) => {
         tip.before(hint);
       } else tip.append(hint);
     }
+    function routeSwitch(attr, flag, label, text, heading) {
+      const block = document.createElement("div");
+      block.className = "offline-refine north-route-switch";
+      const info = document.createElement("div");
+      if (heading) {
+        const title = document.createElement("strong");
+        title.textContent = heading;
+        info.append(title);
+      }
+      const note = document.createElement("small");
+      note.textContent = text;
+      info.append(note);
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.setAttribute(attr, "");
+      button.type = "button";
+      button.textContent = label;
+      block.append(info, button);
+      hero?.querySelector(".time-cards")?.after(block);
+      button.onclick = () => {
+        if (root.dataset.state === "stale") return;
+        result[flag] = !result[flag];
+        if (day === 3) window.localRender(root, result, input, key);
+        else panel.querySelector('[data-economic-route="' + key + '"]').click();
+        panel.querySelector("[" + attr + "]")?.focus({ preventScroll: true });
+      };
+    }
+    const clock = (t) => ui.date(t).split(" ")[1];
+    const changeTime = (from, to) =>
+      ui.date(from).split(" ")[0] === ui.date(to).split(" ")[0]
+        ? clock(from) + " → " + clock(to)
+        : dateLabel(from) + " → " + dateLabel(to);
     if (improved?.[id]) {
       const gain = Math.round(
         (improved[id].comparisonExact ?? improved[id].comparisonValue) -
           (result.routes[id].comparisonExact ??
             result.routes[id].comparisonValue),
       );
-      const early =
-        day === 3 &&
-        improved[id].timeline.find((e) => e.key === "tech" && e.level === 5);
-      const label = early
-        ? useInvestment
-          ? "资源地 5 级已提前到 " +
-            ui.date(early.t).split(" ")[1] +
-            "，预计多 "
-          : "资源地 5 级预留 1 分钟。提前到 " +
-            ui.date(early.t).split(" ")[1] +
-            "，预计多 "
-        : useInvestment
+      let heading, text;
+      if (day === 3) {
+        const research = (route) =>
+          route.timeline.find((e) => e.key === "tech" && e.level === 5).t;
+        heading =
+          "资源地 5 级　" +
+          changeTime(research(result.routes[id]), research(improved[id]));
+        text = useInvestment ? "已提前升级，预计多 " : "不预留 1 分钟，预计多 ";
+      } else
+        text = useInvestment
           ? "当前为本地备选，比参考顺序多 "
           : "当前为参考顺序。本地备选可多拿 ";
-      hero
-        ?.querySelector(".time-cards")
-        ?.insertAdjacentHTML(
-          "afterend",
-          '<div class="offline-refine"><small>' +
-            label +
-            Number(gain).toLocaleString("zh-CN") +
-            " 资源。" +
-            (improved.rest && improved.yield
-              ? "切换后同步更新收益与拒绝熬夜路线。"
-              : "") +
-            '</small><button type="button" class="secondary" data-investment-toggle>' +
-            (useInvestment ? "返回参考顺序" : "查看更高收益") +
-            "</button></div>",
-        );
-      const toggle = panel.querySelector("[data-investment-toggle]");
-      if (toggle)
-        toggle.onclick = () => {
-          if (root.dataset.state === "stale") return;
-          result.useInvestment = !useInvestment;
-          if (day === 3) window.localRender(root, result, input, key);
-          else
-            panel.querySelector('[data-economic-route="' + key + '"]').click();
-          panel
-            .querySelector("[data-investment-toggle]")
-            ?.focus({ preventScroll: true });
-        };
+      text += gain.toLocaleString("zh-CN") + " 资源。";
+      if (improved.rest && improved.yield)
+        text += "同步切换收益与拒绝熬夜路线。";
+      routeSwitch(
+        "data-investment-toggle",
+        "useInvestment",
+        useInvestment ? "返回参考顺序" : "查看更高收益",
+        text,
+        heading,
+      );
     }
     const other = useAlternate ? result.routes.fastest : alternate;
     if (id === "fastest" && other) {
-      hero
-        ?.querySelector(".time-cards")
-        ?.insertAdjacentHTML(
-          "afterend",
-          '<div class="offline-refine"><small>' +
-            (useAlternate
+      const heading =
+        day === 3
+          ? "全部达标　" + changeTime(result.routes.fastest.end, alternate.end)
+          : "";
+      const text =
+        day === 3
+          ? "两种顺序都在 " +
+            dateLabel(other.chapterAt) +
+            " 过第15章。" +
+            (useAlternate ? "已切换到备选顺序。" : "备选可提前达标。")
+          : (useAlternate
               ? "当前为备选顺序。默认顺序"
               : "当前为默认顺序。备选顺序") +
             time(other.chapterAt) +
-            (day === 3 ? " 过第15章，" : " 过第16章，") +
+            " 过第16章，" +
             time(other.end) +
-            ' 达成全部目标。</small><button type="button" class="secondary" data-local-alt>' +
-            (useAlternate ? "返回默认顺序" : "查看备选顺序") +
-            "</button></div>",
-        );
-      const toggle = panel.querySelector("[data-local-alt]");
-      if (toggle)
-        toggle.onclick = () => {
-          if (root.dataset.state === "stale") return;
-          result.useAlternate = !useAlternate;
-          if (day === 3) window.localRender(root, result, input, key);
-          else panel.querySelector('[data-economic-route="ordinary"]').click();
-          panel
-            .querySelector("[data-local-alt]")
-            ?.focus({ preventScroll: true });
-        };
+            " 达成全部目标。";
+      routeSwitch(
+        "data-local-alt",
+        "useAlternate",
+        useAlternate ? "返回默认顺序" : "查看备选顺序",
+        text,
+        heading,
+      );
     }
     hero?.insertAdjacentHTML(
       "beforeend",
