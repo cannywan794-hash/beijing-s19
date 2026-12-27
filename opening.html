@@ -107,10 +107,11 @@
     var message = panel.querySelector("p");
     var styleReady = false,
       appReady = false;
-    var slow = setTimeout(function () {
-      message.textContent =
-        "网络较慢，仍在加载。可以继续等待，或点「重新加载」。";
-    }, 9000);
+    var pending = {};
+    function stopTimer(part) {
+      clearTimeout(pending[part]);
+      delete pending[part];
+    }
     var retry = new URL(location.href);
     var refresh = retry.searchParams.has("retry");
     var reload = document.getElementById("reload");
@@ -123,15 +124,16 @@
     window.startupStatus = function (part) {
       if (!panel.parentNode) return;
       if (part === "error") {
-        clearTimeout(slow);
+        stopTimer("app");
+        stopTimer("style");
         message.textContent =
           "规划器加载失败，请重新加载。若微信内仍无法打开，请点右上角「…」用浏览器打开。";
         return;
       }
+      stopTimer(part);
       if (part === "style") styleReady = true;
       if (part === "app") appReady = true;
       if (styleReady && appReady) {
-        clearTimeout(slow);
         document.body.classList.remove("loading");
         panel.parentNode.removeChild(panel);
       }
@@ -140,16 +142,21 @@
     // the normal versioned URLs, changing only the file that needs a retry.
     window.startPlanner = function (css, js) {
       function request(style, second) {
+        var part = style ? "style" : "app";
         var node = document.createElement(style ? "link" : "script");
         var url = new URL(style ? css : js, document.baseURI);
         if (refresh || second)
           url.searchParams.set("retry", Date.now() + (second ? "-2" : ""));
-        node.onerror = function () {
+        function retryOnce() {
+          if (!panel.parentNode || (style ? styleReady : appReady)) return;
+          stopTimer(part);
           node.onerror = null;
           if (second) return window.startupStatus("error");
-          message.textContent = "连接中断，正在重新加载…";
+          message.textContent =
+            "正在重新加载" + (style ? "页面样式" : "规划器") + "…";
           request(style, true);
-        };
+        }
+        node.onerror = retryOnce;
         if (style) {
           node.rel = "stylesheet";
           node.href = url.href;
@@ -161,6 +168,17 @@
           node.type = "module";
           node.src = url.href;
         }
+        // In-app browsers sometimes keep a request pending without firing
+        // error. A late response can still win while the new URL is loading.
+        pending[part] = setTimeout(
+          second
+            ? function () {
+                message.textContent =
+                  "网络较慢，可以继续等待，或点「重新加载」。微信内可点右上角「…」用浏览器打开。";
+              }
+            : retryOnce,
+          second ? 18000 : 9000,
+        );
         document.head.appendChild(node);
       }
       request(true, false);
@@ -189,6 +207,6 @@
     </header>
     <div id="workspaceShell"></div>
 
-  <script>startPlanner("./mobile.css?v=e1c7440c5689", "./assets/browser-plan.js?v=d5f0b4a6b533")</script>
+  <script>startPlanner("./mobile.css?v=e1c7440c5689", "./assets/browser-plan.js?v=09b7ce0e394b")</script>
   </body>
 </html>

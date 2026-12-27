@@ -624,27 +624,22 @@ window.localRender = (root, result, input, selected) => {
           .join("") +
         "</div>";
     const tips = [];
-    // Keep long-range forecasts in the local ledger. They assume no
-    // further daily supplies and cannot certify the novice deadline.
-    const pending =
-      result.contingency === null ||
-      result.contingency > reference + (310 + 1440) * 60000;
     if (!canRush)
       tips.push(
         r.start >= novice
           ? "新手期已结束。"
-          : pending
-            ? "新手期内最速过章尚未完成核验。"
-            : "按当前设置，未找到在新手期结束前（" +
+          : "按当前设置，未找到在新手期结束前（" +
               ui.date(novice) +
               "）过章的方案。",
       );
     if (result.contingency !== undefined)
       tips.push(
         "不计远征/封狼居胥奖励的候补（不限操作时段）：" +
-          (pending
-            ? "尚未完成核验。"
-            : "预计于" + ui.date(result.contingency) + "过章。"),
+          (Number.isFinite(result.contingency)
+            ? "本地估算 " +
+              ui.date(result.contingency) +
+              " 过章，未计后续每日补给。"
+            : "按已填补给和产量未找到过章方案。"),
       );
     let alert = "";
     if (Number.isFinite(limit) && r.chapterAt > limit) {
@@ -679,13 +674,21 @@ window.localRender = (root, result, input, selected) => {
     if (before) group("第二天");
     group("第三天");
     for (const e of events) {
-      const target = group(e.t < reference ? "第二天" : "第三天");
+      const day =
+        e.t < reference
+          ? "第二天"
+          : e.t < reference + 86400000
+            ? "第三天"
+            : "第四天及以后";
       if (e.pool && e.pool !== "自选资源") {
-        target.get(e.pool)[e.resource] += e.count - (e.expeditionUsed ?? 0);
+        const count = e.count - (e.expeditionUsed ?? 0);
+        if (count) group(day).get(e.pool)[e.resource] += count;
         expedition[e.resource] += e.expeditionUsed ?? 0;
       } else if (e.title.startsWith("军屯")) {
+        const target = group(day);
         e.amount.forEach((v, i) => (target.get("军屯")[i] += v / 103500));
       } else if (e.kind === "allocation") {
+        const target = group(day);
         if (!target.has("可分配资源")) target.set("可分配资源", [0, 0, 0]);
         e.amount.forEach((v, i) => (target.get("可分配资源")[i] += v / 10000));
       } else if (e.kind === "income" && !e.title.endsWith("任务奖励")) {
@@ -752,7 +755,7 @@ window.localRender = (root, result, input, selected) => {
     const ls = [];
     for (const e of events) {
       if (
-        e.kind === "allocation" ||
+        (e.kind === "allocation" && e.pool !== "自选资源") ||
         (e.kind === "yield" && e.title.endsWith("增产")) ||
         e.title.endsWith("任务奖励")
       )
@@ -1014,7 +1017,7 @@ window.localRender = (root, result, input, selected) => {
             .filter(
               (e) =>
                 !e.alignment &&
-                e.kind !== "allocation" &&
+                (e.kind !== "allocation" || e.pool === "自选资源") &&
                 (e.kind !== "supply" ||
                   (day === 3 && e.title.startsWith("经商 · "))) &&
                 !(
@@ -1144,7 +1147,11 @@ window.localRender = (root, result, input, selected) => {
       unused.蓝箱 -= e.expeditionRemaining;
     const usage = Object.entries(unused)
       .filter(([, v]) => v > 0)
-      .map(([k, n]) => esc(k) + " × " + Number(n))
+      .map(
+        ([k, n]) =>
+          esc(k) +
+          (k === "自选资源" ? " " + fmt(n) + " 万" : " × " + Number(n)),
+      )
       .join("，");
     panel.innerHTML =
       day === 4
@@ -1272,6 +1279,20 @@ window.localRender = (root, result, input, selected) => {
         : usage
           ? "计划结束时未使用 " + usage
           : "";
+    const credits = r.timeline.filter((e) => e.flexibleGrant || e.expired);
+    if (credits.length) {
+      const lost = credits.reduce((total, e) => total + (e.expired || 0), 0);
+      const remainder = (r.planEconomy ?? e).flexRemainder;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent =
+        "赛季自选资源每次兑换 0.1 万的整数倍。请按时间轴在每天 07:00 前兑换，零头不结转。" +
+        (lost ? "本路线已失效 " + fmt(lost) + " 万。" : "") +
+        (remainder
+          ? "剩余零头 " + fmt(remainder) + " 万，不计入可用余额。"
+          : "");
+      (panel.querySelector(".alloc-card") || hero)?.append(note);
+    }
     if (remaining)
       panel
         .querySelector(".alloc-card")
@@ -1338,7 +1359,7 @@ window.localRender = (root, result, input, selected) => {
         ["期初库存", e.initial.stock],
         ["生产", e.production],
         ["任务与补给", e.income],
-        ["开箱与屯田", e.allocated],
+        [credits.length ? "开箱、屯田与自选" : "开箱与屯田", e.allocated],
         ["升级消耗", e.cost],
         ...(e.loss?.some((x) => x > 0.01) ? [["仓库溢出", e.loss]] : []),
         ["期末库存", e.stock],
@@ -1425,6 +1446,8 @@ function dayFourView(result, input) {
   };
   function action(e) {
     const { t, amount, resource, count, unit, level } = e;
+    if (e.kind === "flexible-expired")
+      return { t, type: e.kind, amount: e.expired };
     if (e.kind === "cost")
       return {
         t,
@@ -1484,7 +1507,7 @@ function dayFourView(result, input) {
     // Automatic receipts after completion affect balances, not plan actions.
     comparison.seasonalHistory = (r.settlement ?? [])
       .map(action)
-      .filter((e) => e?.type === "flexible");
+      .filter((e) => e?.type === "flexible" || e?.type === "flexible-expired");
     return {
       chapter17: r.chapter16At,
       finish: r.end,
@@ -1569,6 +1592,7 @@ function dayFourView(result, input) {
             },
           ];
         }
+        if (e.pool === "自选资源") return [{ t, title }];
         const i = e.amount.findIndex((v) => v > 0);
         return [{ t, title: title + " · " + e.amount[i] / 1e4 + " 万" }];
       }
@@ -1587,7 +1611,11 @@ function dayFourView(result, input) {
         ];
       }
       if (e.kind === "supply" && title.startsWith("初始可用")) return [];
-      if (e.kind === "supply" || e.kind === "farm-overflow")
+      if (
+        e.kind === "supply" ||
+        e.kind === "farm-overflow" ||
+        e.kind === "flexible-expired"
+      )
         return [{ t, title, receipt: true }];
       return [];
     }),
