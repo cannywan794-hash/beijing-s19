@@ -49,7 +49,7 @@
 window.northArmyOutdated = (result, input) => {
   if (result.day === 3)
     return (
-      result.militaryRevision !== 1 &&
+      (result.militaryRevision ?? 0) < 2 &&
       input?.start < input?.day4 &&
       input?.milFarm3 > 0
     );
@@ -130,9 +130,11 @@ window.localPanel = (footer) => {
 window.localRender = (root, result, input, selected) => {
   const { day, comparisonAt, candidates, limit } = result;
   const alternate =
-    day === 4 && result.alternative?.timeline && result.alternative;
+    (day === 4 || day === 3) &&
+    result.alternative?.timeline &&
+    result.alternative;
   const useAlternate = alternate && result.useAlternate;
-  const improved = day === 4 && result.investmentAlternatives;
+  const improved = (day === 4 || day === 3) && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
   const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
@@ -221,7 +223,7 @@ window.localRender = (root, result, input, selected) => {
         const observer = new MutationObserver(() => {
           if (root.dataset.state !== "stale") return;
           for (const button of panel.querySelectorAll(
-            "[data-economic-route], [data-local-more], [data-rank-army]",
+            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt]",
           ))
             button.disabled = true;
         });
@@ -921,6 +923,7 @@ window.localRender = (root, result, input, selected) => {
     // that don't identify that route.
     if (
       result.manualComparison &&
+      !useInvestment &&
       (reviewing
         ? key === "ordinary" && result.manualComparison.route === "fastest"
         : key === "investment")
@@ -1302,9 +1305,20 @@ window.localRender = (root, result, input, selected) => {
           (result.routes[id].comparisonExact ??
             result.routes[id].comparisonValue),
       );
-      const label = useInvestment
-        ? "当前为本地备选，比参考顺序多 "
-        : "当前为参考顺序。本地备选可多拿 ";
+      const early =
+        day === 3 &&
+        improved[id].timeline.find((e) => e.key === "tech" && e.level === 5);
+      const label = early
+        ? useInvestment
+          ? "资源地 5 级已提前到 " +
+            ui.date(early.t).split(" ")[1] +
+            "，预计多 "
+          : "资源地 5 级预留 1 分钟。提前到 " +
+            ui.date(early.t).split(" ")[1] +
+            "，预计多 "
+        : useInvestment
+          ? "当前为本地备选，比参考顺序多 "
+          : "当前为参考顺序。本地备选可多拿 ";
       hero
         ?.querySelector(".time-cards")
         ?.insertAdjacentHTML(
@@ -1323,8 +1337,11 @@ window.localRender = (root, result, input, selected) => {
       const toggle = panel.querySelector("[data-investment-toggle]");
       if (toggle)
         toggle.onclick = () => {
+          if (root.dataset.state === "stale") return;
           result.useInvestment = !useInvestment;
-          panel.querySelector('[data-economic-route="' + key + '"]').click();
+          if (day === 3) window.localRender(root, result, input, key);
+          else
+            panel.querySelector('[data-economic-route="' + key + '"]').click();
           panel
             .querySelector("[data-investment-toggle]")
             ?.focus({ preventScroll: true });
@@ -1341,7 +1358,7 @@ window.localRender = (root, result, input, selected) => {
               ? "当前为备选顺序。默认顺序"
               : "当前为默认顺序。备选顺序") +
             time(other.chapterAt) +
-            " 过第16章，" +
+            (day === 3 ? " 过第15章，" : " 过第16章，") +
             time(other.end) +
             ' 达成全部目标。</small><button type="button" class="secondary" data-local-alt>' +
             (useAlternate ? "返回默认顺序" : "查看备选顺序") +
@@ -1350,8 +1367,10 @@ window.localRender = (root, result, input, selected) => {
       const toggle = panel.querySelector("[data-local-alt]");
       if (toggle)
         toggle.onclick = () => {
+          if (root.dataset.state === "stale") return;
           result.useAlternate = !useAlternate;
-          panel.querySelector('[data-economic-route="ordinary"]').click();
+          if (day === 3) window.localRender(root, result, input, key);
+          else panel.querySelector('[data-economic-route="ordinary"]').click();
           panel
             .querySelector("[data-local-alt]")
             ?.focus({ preventScroll: true });
@@ -1375,7 +1394,9 @@ window.localRender = (root, result, input, selected) => {
             (alternate && id !== "fastest"
               ? useAlternate
                 ? " 当前对比使用最速过章的备选顺序。"
-                : " 最速过章还有更早的备选顺序。"
+                : day === 3
+                  ? " 最速过章另有更早达成全部目标的顺序。"
+                  : " 最速过章还有更早的备选顺序。"
               : "")) +
         "</p>",
     );
