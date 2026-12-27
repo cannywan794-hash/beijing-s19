@@ -99,6 +99,8 @@ window.localRender = (root, result, input, selected) => {
     ranking: "ranking",
   };
   const reference = input.morning ?? input.day3 ?? input.day4;
+  const reviewing = day === 3 && input.start >= input.day4;
+  if (reviewing) routes.yield = null;
   let panel = root;
   if (day !== 4) {
     root.classList.add("local-ready");
@@ -737,6 +739,9 @@ window.localRender = (root, result, input, selected) => {
     let comparison = ui.summary(table, {
       selected: key,
       formatTime: ui.date,
+      investmentNotice: reviewing
+        ? "已进入第四天，本次不再安排第三天提前投资。"
+        : "",
       ...(result.partial
         ? {
             availableRoutes: {
@@ -767,6 +772,10 @@ window.localRender = (root, result, input, selected) => {
         `<button type="button" class="secondary" data-economic-route="ranking" aria-pressed="${key === "ranking"}" ${routes.ranking ? "" : "disabled"}>冲榜</button></div>`,
       );
     if (r.ranking) comparison += rankingDetail(r);
+    const pastLimit =
+      day === 3 && !r.ranking && limit && r.start < limit && r.end >= limit;
+    if (pastLimit)
+      r = { ...r, timeline: r.timeline.filter((event) => event.t < limit) };
     const events = r.timeline;
     const levels = day === 3 ? input.lv : input.levels;
     const marks = result.partial
@@ -906,7 +915,9 @@ window.localRender = (root, result, input, selected) => {
             });
     const landNotice =
       day === 3 || day === 1
-        ? '<p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。</p>'
+        ? '<p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。' +
+          (pastLimit ? "这里只列午前操作，后续结算见逐笔资源账本。" : "") +
+          "</p>"
         : "";
     return `<article class="card result-hero"><div class="card-head"><h2>模拟结果</h2></div>
       <section class="goal-block economic-comparison">${comparison}</section>
@@ -1170,7 +1181,7 @@ window.localRender = (root, result, input, selected) => {
       ? key
       : day === 3 && routes.ranking
         ? "ranking"
-        : result.partial
+        : result.partial || reviewing
           ? "ordinary"
           : "investment",
   );
