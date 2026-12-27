@@ -835,11 +835,19 @@ window.localRender = (root, result, input, selected) => {
           }
         : {}),
     });
-    if (result.manualComparison)
+    // The shared renderer expects the investment tab. After reset the
+    // engine compares the fastest route instead. Ignore older saved tips
+    // that don't identify that route.
+    if (
+      result.manualComparison &&
+      (reviewing
+        ? key === "ordinary" && result.manualComparison.route === "fastest"
+        : key === "investment")
+    )
       comparison += ui.manual(
         day === 1 ? "chapter1112" : "chapter1415",
         result.manualComparison,
-        key,
+        "investment",
         input,
       );
     if (result.unconfirmed)

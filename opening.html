@@ -90,6 +90,14 @@
   <small>2A北境 · 决水下邳</small>
   <b>S19 开荒指引</b>
   <p>正在加载规划器…</p>
+  <noscript>
+    <style>
+      #startup p {
+        display: none;
+      }
+    </style>
+    <div>请开启 JavaScript 后重新加载规划器。</div>
+  </noscript>
   <a href="./#guide">切换阶段</a>
   <a id="reload" href="">重新加载</a>
 </section>
@@ -104,10 +112,16 @@
         "网络较慢，仍在加载。可以继续等待，或点「重新加载」。";
     }, 9000);
     var retry = new URL(location.href);
-    retry.searchParams.set("retry", Date.now());
-    document.getElementById("reload").href = retry.href;
+    var refresh = retry.searchParams.has("retry");
+    var reload = document.getElementById("reload");
+    function newLink() {
+      retry.searchParams.set("retry", Date.now());
+      reload.href = retry.href;
+    }
+    newLink();
+    reload.addEventListener("click", newLink);
     window.startupStatus = function (part) {
-      if (!panel.isConnected) return;
+      if (!panel.parentNode) return;
       if (part === "error") {
         clearTimeout(slow);
         message.textContent =
@@ -119,8 +133,38 @@
       if (styleReady && appReady) {
         clearTimeout(slow);
         document.body.classList.remove("loading");
-        panel.remove();
+        panel.parentNode.removeChild(panel);
       }
+    };
+    // A reloaded document may still reuse a failed cached response. Keep
+    // the normal versioned URLs, changing only the file that needs a retry.
+    window.startPlanner = function (css, js) {
+      function request(style, second) {
+        var node = document.createElement(style ? "link" : "script");
+        var url = new URL(style ? css : js, document.baseURI);
+        if (refresh || second)
+          url.searchParams.set("retry", Date.now() + (second ? "-2" : ""));
+        node.onerror = function () {
+          node.onerror = null;
+          if (second) return window.startupStatus("error");
+          message.textContent = "连接中断，正在重新加载…";
+          request(style, true);
+        };
+        if (style) {
+          node.rel = "stylesheet";
+          node.href = url.href;
+          node.onload = function () {
+            window.startupStatus("style");
+          };
+        } else {
+          if (!("noModule" in node)) return window.startupStatus("error");
+          node.type = "module";
+          node.src = url.href;
+        }
+        document.head.appendChild(node);
+      }
+      request(true, false);
+      request(false, false);
     };
     window.addEventListener(
       "error",
@@ -131,7 +175,6 @@
     );
   })();
 </script>
-<noscript>请开启 JavaScript 后重新加载规划器。</noscript>
 
     <header class="north-top">
       <nav aria-label="开荒导航">
@@ -146,8 +189,6 @@
     </header>
     <div id="workspaceShell"></div>
 
-  <link rel="stylesheet" href="./mobile.css?v=743e35186023" media="print" onload="this.media='all'; startupStatus('style')" onerror="startupStatus('error')">
-  <script type="module" src="./assets/browser-plan.js?v=29b0dbb8c45b" onerror="startupStatus('error')"></script>
-  <script nomodule>startupStatus('error')</script>
+  <script>startPlanner("./mobile.css?v=743e35186023", "./assets/browser-plan.js?v=09827b2f688f")</script>
   </body>
 </html>
