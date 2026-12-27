@@ -161,3 +161,20 @@
   color: var(--cinnabar);
   font-size: 15px;
 }
+
+.alloc-card .local-outer {
+  margin-top: 14px;
+  padding: 12px;
+  background: var(--sunken);
+  border: 1px solid var(--hair);
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.local-outer > summary {
+  font-weight: 600;
+  color: var(--verd);
+}
+.local-outer .offline-step {
+  margin-left: 0;
+}

@@ -193,7 +193,12 @@
     const pane = document.createElement("div");
     pane.className = "north-pane";
     strip.before(pane);
-    pane.append(strip, actions, mount, foot);
+    const shortcuts = document.createElement("nav");
+    shortcuts.className = "north-jumps";
+    shortcuts.setAttribute("aria-label", "规划结果导航");
+    shortcuts.innerHTML =
+      '<button type="button" data-edit>修改参数</button><button type="button" data-timeline>时间轴</button><button type="button" data-book>资源账本</button>';
+    pane.append(strip, actions, shortcuts, mount, foot);
     signal.addEventListener("abort", () => pane.replaceWith(mount));
     const prev = foot.querySelector("[data-prev]"),
       forward = foot.querySelector("[data-next]");
@@ -201,6 +206,33 @@
       cards.map((c) =>
         c.querySelector("h2").textContent.replace(/[?？\s]/g, ""),
       );
+    // The original form keeps a hidden timeline template before the live plan.
+    const planPanel = () => output.querySelector(".local-native") || output;
+    const timeline = () => planPanel().querySelector(".timeline");
+    const ledger = () => planPanel().querySelector("details.local-ledger");
+    function syncJumps() {
+      shortcuts.hidden = all || current !== "规划结果";
+      if (shortcuts.hidden) return;
+      shortcuts.querySelector("[data-timeline]").hidden = !timeline();
+      shortcuts.querySelector("[data-book]").hidden = !ledger();
+    }
+    shortcuts.onclick = (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-edit"))
+        return show(renderedState === "stale" ? previousStep : names()[0]);
+      const book = button.hasAttribute("data-book");
+      const target = book ? ledger() : timeline();
+      if (!target) return;
+      if (book) target.open = true;
+      const heading = book
+        ? target.querySelector("summary")
+        : target.closest("article")?.querySelector("h2");
+      const destination = heading || target;
+      if (!book) destination.tabIndex = -1;
+      destination.focus({ preventScroll: true });
+      destination.scrollIntoView({ block: "start", behavior: "instant" });
+    };
     const persist = () => {
       try {
         localStorage.setItem(
@@ -231,6 +263,7 @@
       const i = result ? labels.length : Math.max(0, labels.indexOf(name));
       if (result && labels.includes(current)) previousStep = current;
       current = result ? "规划结果" : labels[i];
+      syncJumps();
       updateActions();
       cards.forEach((c, j) =>
         c.classList.toggle("north-away", !all && i !== j),
@@ -327,10 +360,9 @@
     stripButton.onclick = () => {
       if (all) return mode.click();
       if (compact.matches) {
-        stripButton.setAttribute(
-          "aria-expanded",
-          String(side.classList.toggle("expanded")),
-        );
+        const expanded = side.classList.toggle("expanded");
+        stripButton.setAttribute("aria-expanded", String(expanded));
+        if (expanded) side.scrollIntoView({ block: "nearest" });
       } else mode.click();
     };
     prev.onclick = () => {
@@ -475,6 +507,7 @@
     );
     const sync = () => {
       if (signal.aborted) return;
+      syncJumps();
       const state = planState();
       if (waiting && !submit.disabled) {
         const err =

@@ -398,7 +398,7 @@ body:before,
 #workspaceShell .north-steps .in-card .card-head:before {
   display: none;
 }
-#workspaceShell .north-steps .action-bar {
+:root #workspaceShell .north-steps .tool-content .action-bar {
   display: block;
   background: none;
   box-shadow: none;
@@ -407,6 +407,7 @@ body:before,
   border: none;
   min-height: 0;
   position: static;
+  z-index: auto;
 }
 #workspaceShell .north-steps .bar-row {
   min-height: 0;
@@ -705,4 +706,44 @@ body:before,
 .mgrid.c2 > .field.north-clock,
 .fields > .field.north-clock {
   grid-column: 1/-1;
+}
+
+.north-jumps {
+  display: none;
+}
+@media (max-width: 850px) {
+  .north-result .north-jumps:not([hidden]) {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--surface);
+    border-bottom: 1px solid var(--hair);
+    box-shadow: 0 4px 10px #31241108;
+  }
+  .north-jumps button {
+    flex: 1;
+    min-height: 44px;
+    padding: 6px 2px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    font-size: 14px;
+    color: var(--verd);
+    font-weight: 600;
+  }
+  .north-jumps button:first-child {
+    color: var(--cinnabar);
+  }
+  .north-jumps button + button {
+    border-left: 1px solid var(--hair);
+  }
+  .north-jumps button:active {
+    background: var(--sunken);
+  }
+  .north-result #toolMount h2,
+  .north-result #toolMount summary,
+  .north-result #toolMount .timeline {
+    scroll-margin-top: 60px;
+  }
 }

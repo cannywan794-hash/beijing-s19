@@ -1111,6 +1111,55 @@ window.localRender = (root, result, input, selected) => {
           "beforeend",
           '<p class="hint">' + remaining + "</p>",
         );
+    if (day === 3) {
+      const plots = r.timeline.filter((event) => event.outer);
+      if (plots.length) {
+        const count = (key) =>
+          plots.reduce(
+            (total, { outer }) => total + outer[key].reduce((n, v) => n + v, 0),
+            0,
+          );
+        const land = document.createElement("details");
+        land.className = "offline-panel local-outer";
+        land.innerHTML =
+          "<summary>新增外城地 · 八级 " +
+          count("eight") +
+          " 块，九级 " +
+          count("nine") +
+          " 块</summary>" +
+          "<p>按生效时间排列。每块八级地时产 2,800，九级地时产 3,100。</p>" +
+          plots
+            .map(({ t, title, outer, production }) => {
+              const batches = [
+                ["八级", outer.eight],
+                ["九级", outer.nine],
+              ]
+                .filter(([, lands]) => lands.some(Boolean))
+                .map(
+                  ([label, lands]) =>
+                    label +
+                    " " +
+                    lands
+                      .map((n, i) => (n ? "木铁石"[i] + "×" + n : ""))
+                      .filter(Boolean)
+                      .join("、"),
+                );
+              return (
+                '<div class="offline-step"><b><time>' +
+                time(t) +
+                "</time>" +
+                esc(title) +
+                "</b><small>" +
+                esc(batches.join("　")) +
+                " · 时产 +" +
+                production.reduce((n, v) => n + v, 0).toLocaleString("zh-CN") +
+                "</small></div>"
+              );
+            })
+            .join("");
+        panel.querySelector(".alloc-card")?.append(land);
+      }
+    }
     const book = document.createElement("details");
     book.className = "card offline-panel local-ledger";
     book.innerHTML =

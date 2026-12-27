@@ -20,6 +20,30 @@
     Object.prototype.hasOwnProperty.call(o, k),
   );
   if (typeof document === "undefined") return;
+  // Older Safari exposes only addListener. Both sessions and guided forms
+  // subscribe to the viewport before the first screen is rendered.
+  if (typeof window.matchMedia === "function") {
+    const media = window.matchMedia("all");
+    if (!media.addEventListener && media.addListener) {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        const list = match(query);
+        define(list, "addEventListener", (type, callback, options) => {
+          if (type !== "change" || options?.signal?.aborted) return;
+          list.addListener(callback);
+          options?.signal?.addEventListener(
+            "abort",
+            () => list.removeListener(callback),
+            { once: true },
+          );
+        });
+        define(list, "removeEventListener", (type, callback) => {
+          if (type === "change") list.removeListener(callback);
+        });
+        return list;
+      };
+    }
+  }
   // Session snapshots contain plain data, including undefined fields.
   function copy(value) {
     if (!value || typeof value !== "object") return value;
