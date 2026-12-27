@@ -143,13 +143,21 @@
     try {
       restored = JSON.parse(localStorage.getItem(key)) || {};
     } catch {}
-    const finished = new Set(restored.done || []);
-    const ready = () =>
-      output.classList.contains("show") &&
-      !output.hidden &&
-      output.dataset.state !== "stale";
+    const finished = new Set(
+      Array.isArray(restored?.done) ? restored.done : [],
+    );
+    // A stale plan is still readable, but can no longer be used to advance.
+    const planState = () => {
+      if (output.hidden || !output.classList.contains("show")) return "empty";
+      return output.dataset.state === "stale" ? "stale" : "current";
+    };
+    let renderedState;
+    const summary = mount.querySelector("#errors,#c13Error,#error");
+    const compact = matchMedia("(max-width:850px)");
     let current = restored.at || "",
+      previousStep = restored.previousStep || "",
       all = false,
+      retry = !!summary?.querySelector('[id^="inputIssue_"]'),
       waiting = false,
       cards = [];
     const side = make(
@@ -165,6 +173,12 @@
       '<b></b><span></span><button type="button" aria-expanded="false">步骤清单</button>',
     );
     const stripButton = strip.querySelector("button");
+    const actions = document.createElement("div");
+    actions.className = "north-replan";
+    actions.innerHTML =
+      '<span role="status"></span><button type="button" data-old>查看上次结果</button><button type="button" data-repeat>重新规划</button>';
+    const lastPlan = actions.querySelector("[data-old]");
+    const repeat = actions.querySelector("[data-repeat]");
     const foot = make(
       "div",
       "north-foot",
@@ -176,7 +190,7 @@
     const pane = document.createElement("div");
     pane.className = "north-pane";
     strip.before(pane);
-    pane.append(strip, mount, foot);
+    pane.append(strip, actions, mount, foot);
     signal.addEventListener("abort", () => pane.replaceWith(mount));
     const prev = foot.querySelector("[data-prev]"),
       forward = foot.querySelector("[data-next]");
@@ -188,18 +202,33 @@
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ at: current, done: [...finished] }),
+          JSON.stringify({ at: current, previousStep, done: [...finished] }),
         );
       } catch {}
     };
+    function updateActions() {
+      const stale = renderedState === "stale";
+      actions.hidden = all || !(stale || retry);
+      actions.querySelector("span").textContent = retry
+        ? "核对参数后可直接重试"
+        : "参数已变更";
+      lastPlan.hidden = !stale || current === "规划结果";
+      repeat.textContent = retry ? "重试规划" : "重新规划";
+      repeat.disabled = submit.disabled;
+    }
     const show = (name, scroll = true) => {
       cards = [...stack.querySelectorAll(":scope > .in-card:not([hidden])")];
       const labels = names();
       if (!labels.length) return;
-      const hasResult = ready(),
-        result = name === "规划结果" && hasResult;
+      renderedState = planState();
+      const hasResult = renderedState === "current",
+        stale = renderedState === "stale",
+        result = name === "规划结果" && (hasResult || stale);
+      if (hasResult) labels.forEach((label) => finished.add(label));
       const i = result ? labels.length : Math.max(0, labels.indexOf(name));
+      if (result && labels.includes(current)) previousStep = current;
       current = result ? "规划结果" : labels[i];
+      updateActions();
       cards.forEach((c, j) =>
         c.classList.toggle("north-away", !all && i !== j),
       );
@@ -227,7 +256,7 @@
         const done = hasResult || finished.has(s);
         if (active) button.setAttribute("aria-current", "step");
         if (done) button.className = "done";
-        button.disabled = j === labels.length && !hasResult;
+        button.disabled = j === labels.length && !hasResult && !stale;
         button.innerHTML =
           "<i>" +
           (done && !active ? "✓" : j + 1) +
@@ -241,25 +270,38 @@
               : "未完成") +
           "</small>";
         button.querySelector("span").textContent = s;
+        if (j === labels.length && stale) {
+          button.querySelector("span").textContent = "上次结果";
+          button.querySelector("small").textContent = "待更新";
+        }
         nav.append(button);
       });
-      strip.querySelector("b").textContent = all ? "全部参数" : current;
+      strip.querySelector("b").textContent = all
+        ? "全部参数"
+        : result && stale
+          ? "上次结果"
+          : current;
       strip.querySelector("span").textContent = all
         ? subtitle
         : "第 " + (i + 1) + " / " + (labels.length + 1) + " 步";
       stripButton.textContent = all
         ? "分步填写"
-        : matchMedia("(max-width:850px)").matches
+        : compact.matches
           ? "步骤清单"
           : "展开表单";
-      prev.textContent = i === 0 ? "切换阶段" : "上一步";
-      forward.textContent = i === labels.length - 1 ? "开始规划" : "下一步　→";
+      prev.textContent =
+        result && stale ? "返回修改" : i === 0 ? "切换阶段" : "上一步";
+      forward.textContent =
+        i === labels.length - 1 ? "开始规划" : "下一步　→";
       forward.disabled = submit.disabled;
       forward.hidden = result;
-      foot.querySelector("a").hidden = !result;
-      foot.querySelector("p").textContent = result
-        ? "按时间轴执行。库存或任务进度发生变化时，返回相应步骤重新计算。"
-        : tips[current] || "请核对当前进度后继续。";
+      foot.querySelector("a").hidden = !result || stale;
+      foot.querySelector("p").textContent =
+        result && stale
+          ? "本页保留修改前的结果。请重新规划后再按时间轴执行。"
+          : result
+            ? "按时间轴执行。库存或任务进度发生变化时，返回相应步骤重新计算。"
+            : tips[current] || "请核对当前进度后继续。";
       persist();
       if (scroll) {
         window.scrollTo({ top: 0, behavior: "instant" });
@@ -267,6 +309,7 @@
         strip.focus({ preventScroll: true });
       }
     };
+    compact.addEventListener("change", () => show(current, false), { signal });
     nav.onclick = (e) => {
       const b = e.target.closest("button");
       if (b) {
@@ -280,7 +323,7 @@
     };
     stripButton.onclick = () => {
       if (all) return mode.click();
-      if (matchMedia("(max-width:850px)").matches) {
+      if (compact.matches) {
         stripButton.setAttribute(
           "aria-expanded",
           String(side.classList.toggle("expanded")),
@@ -289,40 +332,113 @@
     };
     prev.onclick = () => {
       let i = current === "规划结果" ? cards.length : names().indexOf(current);
-      if (i > 0) show(names()[i - 1]);
+      if (current === "规划结果" && renderedState === "stale")
+        show(previousStep);
+      else if (i > 0) show(names()[i - 1]);
       else location.href = "./#guide";
     };
+    // Reuse the chapter validator's field references, including those inside
+    // collapsed details. The step must open before the native focus handler.
+    function reveal(field) {
+      if (!field || !stack.contains(field)) return false;
+      const i = cards.indexOf(field.closest(".in-card"));
+      if (i < 0) return false;
+      const label = names()[i];
+      finished.delete(label);
+      if (!all) show(label, false);
+      for (let n = field.parentElement; n && n !== stack; n = n.parentElement) {
+        if (n.tagName === "DETAILS") n.open = true;
+      }
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+      return true;
+    }
+    const linkedField = (a) => a?.hash && byId(a.hash.slice(1));
+    summary?.addEventListener(
+      "click",
+      (e) => {
+        const a = e.target.closest('a[href^="#"]');
+        if (a && !all) reveal(linkedField(a));
+      },
+      { capture: true, signal },
+    );
+    function checkResources() {
+      // All four native forms use different labels for the same six inputs.
+      for (const f of cards[0].querySelectorAll("input")) {
+        if (
+          f.disabled ||
+          f.closest("[hidden]") ||
+          !/^(?:c13)?(?:stock|prod)[012WIS]$/i.test(f.id)
+        )
+          continue;
+        const amount = Number(f.value);
+        const positive = id === "chapter1415" && /^prod/.test(f.id);
+        if (
+          f.value.trim() &&
+          Number.isFinite(amount) &&
+          amount >= 0 &&
+          (!positive || amount > 0) &&
+          !f.validity.rangeUnderflow
+        )
+          continue;
+        if (current !== names()[0]) retry = true;
+        reveal(f);
+        const label = f.getAttribute("aria-label") || "当前资源";
+        const minimum = positive || Number(f.min) > 0 ? "大于零的" : "非负";
+        f.setCustomValidity("请为" + label + "填写" + minimum + "数值。");
+        f.reportValidity();
+        f.setCustomValidity("");
+        return false;
+      }
+      return true;
+    }
+    const run = () => {
+      if (!submit.disabled && checkResources()) submit.click();
+    };
+    lastPlan.onclick = () => show("规划结果");
+    repeat.onclick = run;
     forward.onclick = () => {
       const labels = names(),
         i = labels.indexOf(current);
-      if (i === 0) {
-        const missing = [...cards[0].querySelectorAll("input")].find(
-          (f) =>
-            f.getClientRects().length &&
-            !f.disabled &&
-            /^[木铁石].*(库存|产量)/.test(f.getAttribute("aria-label")) &&
-            (!f.value.trim() ||
-              Number(f.value) < 0 ||
-              (f.getAttribute("aria-label").includes("产量") &&
-                Number(f.value) <= 0)),
-        );
-        if (missing) {
-          missing.focus();
-          missing.setCustomValidity(
-            "请填写当前库存和每小时产量，库存可为 0，时产要大于 0。",
-          );
-          missing.reportValidity();
-          missing.setCustomValidity("");
-          return;
-        }
-      }
-      if (i === labels.length - 1) {
-        submit.click();
-        return;
-      }
+      if (current === "规划结果" || i === labels.length - 1) return run();
+      if (i === 0 && !checkResources()) return;
       finished.add(current);
       show(labels[i + 1]);
     };
+    stack.addEventListener(
+      "input",
+      (e) => {
+        const card = e.target.closest(".in-card");
+        const label = names()[cards.indexOf(card)];
+        if (finished.delete(label)) persist();
+        // Clear only single-field errors from the last submission. Shared
+        // issues and live validation belong to the chapter form.
+        const field = e.target;
+        if (!summary || !field.validity?.valid || !field.value.trim()) return;
+        for (const issue of summary.querySelectorAll('a[id^="inputIssue_"]')) {
+          if (linkedField(issue) !== field) continue;
+          const refs = stack.querySelectorAll(
+            '[aria-describedby~="' + issue.id + '"]',
+          );
+          if (refs.length !== 1 || refs[0] !== field) continue;
+          const ids = field.getAttribute("aria-describedby")
+            .split(/\s+/)
+            .filter((id) => id !== issue.id);
+          if (ids.length) field.setAttribute("aria-describedby", ids.join(" "));
+          else field.removeAttribute("aria-describedby");
+          if (!ids.some((id) => /^(inputIssue_|fieldError_)/.test(id))) {
+            field.removeAttribute("aria-invalid");
+            field.removeAttribute("data-error-mark");
+          }
+          issue.remove();
+          if (!summary.querySelector('[id^="inputIssue_"],a[href^="#"]')) {
+            summary.replaceChildren();
+            summary.classList.remove("show");
+          }
+        }
+      },
+      { capture: true, signal },
+    );
     mount.addEventListener(
       "keydown",
       (e) => {
@@ -344,32 +460,48 @@
       "click",
       () => {
         waiting = !all;
+        retry = false;
+        updateActions();
       },
       { signal },
     );
+    mount.querySelector("#cancel,#cancelPlan,#c13Cancel")?.addEventListener(
+      "click",
+      () => { waiting = false; },
+      { capture: true, signal },
+    );
     const sync = () => {
       if (signal.aborted) return;
-      if (!all && waiting && ready() && !submit.disabled) {
-        waiting = false;
-        show("规划结果");
-        return;
-      }
-      if (!all && waiting && !submit.disabled) {
-        const err = mount.querySelector(
-          ".error-box.show,.error.show,[role=alert]:not([hidden])",
-        );
-        if (err?.innerText.trim()) {
+      const state = planState();
+      if (waiting && !submit.disabled) {
+        const err =
+          summary &&
+          !summary.hidden &&
+          summary.textContent.trim() &&
+          (summary.id === "errors" || summary.classList.contains("show"));
+        if (err) {
           waiting = false;
-          err.scrollIntoView({ block: "center" });
+          retry = true;
+          updateActions();
+          const field =
+            linkedField(summary.querySelector('a[href^="#"]')) ||
+            stack.querySelector("[aria-invalid=true]");
+          if (!reveal(field)) summary.scrollIntoView({ block: "center" });
+        } else if (state === "current") {
+          waiting = false;
+          show("规划结果");
+          return;
         }
       }
       if (forward.disabled !== submit.disabled)
         forward.disabled = submit.disabled;
+      if (repeat.disabled !== submit.disabled)
+        repeat.disabled = submit.disabled;
       const list = stack.querySelectorAll(":scope > .in-card:not([hidden])");
       if (
         list.length !== cards.length ||
         [...list].some((c, j) => c !== cards[j]) ||
-        ready() === nav.lastChild?.disabled
+        state !== renderedState
       )
         show(current, false);
     };

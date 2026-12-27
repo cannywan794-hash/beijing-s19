@@ -614,3 +614,48 @@ body:before,
     grid-row: auto;
   }
 }
+.north-replan:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px clamp(18px, 2.4vw, 32px);
+  background: var(--cinnabar-soft);
+  border-inline: 1px solid var(--hair);
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.north-replan span {
+  margin-right: auto;
+}
+#workspaceShell .north-replan button {
+  font: inherit;
+  padding: 7px 13px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--hair-strong);
+  color: var(--ink);
+}
+#workspaceShell .north-replan button[data-repeat] {
+  background: var(--north-red);
+  color: #fff;
+  border-color: var(--north-red);
+}
+.north-replan button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+#workspaceShell .north-replan [hidden],
+#workspaceShell .north-foot [hidden] {
+  display: none !important;
+}
+@media (max-width: 520px) {
+  .north-replan:not([hidden]) {
+    font-size: 13px;
+    padding: 10px;
+    gap: 6px;
+  }
+  #workspaceShell .north-replan button {
+    padding: 7px 8px;
+  }
+}
