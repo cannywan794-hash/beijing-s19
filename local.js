@@ -112,6 +112,7 @@ window.localRender = (root, result, input, selected) => {
   const useAlternate = alternate && result.useAlternate;
   const improved = day === 4 && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
+  const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
     ...result.routes,
     ...(useAlternate ? { fastest: alternate } : {}),
@@ -198,7 +199,7 @@ window.localRender = (root, result, input, selected) => {
         const observer = new MutationObserver(() => {
           if (root.dataset.state !== "stale") return;
           for (const button of panel.querySelectorAll(
-            "[data-economic-route], [data-local-more]",
+            "[data-economic-route], [data-local-more], [data-rank-army]",
           ))
             button.disabled = true;
         });
@@ -488,6 +489,61 @@ window.localRender = (root, result, input, selected) => {
         });
     }
     return ui.firstTimeline(points);
+  }
+  function rankingArmy(hero, current) {
+    const summary = hero?.querySelector("[data-ranking-summary]");
+    if (!summary || !armyOption) return;
+    const active = current === armyOption;
+    const extra = armyOption.ranking.gain - routes.ranking.ranking.gain;
+    const describe = (route) =>
+      route.timeline
+        .filter((e) => e.kind === "income" && e.title.startsWith("军屯 · "))
+        .map(
+          (e) =>
+            (e.t < reference ? "第三天 " : "第四天 ") +
+            e.title.replace(/^军屯 · /, ""),
+        )
+        .join("，");
+    const sameArmy = describe(routes.ranking) === describe(armyOption);
+    const expanded = result.refined && reviewing;
+    const group = document.createElement("div");
+    group.className = "north-rank-army";
+    const text = document.createElement("strong");
+    text.textContent = active
+      ? "本地备选 · 比默认多 " + extra + " 繁荣"
+      : (expanded ? "扩展方案可多 " : "调整军屯可多 ") + extra + " 繁荣";
+    group.append(text);
+    if (sameArmy) {
+      const note = document.createElement("div");
+      note.textContent = "军屯不变，调整升级顺序。";
+      group.append(note);
+    } else
+      for (const [name, route] of [
+        ["默认", routes.ranking],
+        ["备选", armyOption],
+      ]) {
+        const line = document.createElement("div");
+        line.textContent = name + "　" + describe(route);
+        if (route === current) line.className = "is-current";
+        group.append(line);
+      }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.dataset.rankArmy = "";
+    button.textContent = active
+      ? "返回默认冲榜"
+      : expanded
+        ? "查看扩展方案"
+        : "查看军屯备选";
+    button.onclick = () => {
+      if (root.dataset.state === "stale") return;
+      result.useRankingAlternative = !active;
+      write("ranking");
+      panel.querySelector("[data-rank-army]")?.focus({ preventScroll: true });
+    };
+    group.append(button);
+    summary.querySelector("details").before(group);
   }
   function rankingDetail(r) {
     const rank = r.ranking;
@@ -1070,7 +1126,10 @@ window.localRender = (root, result, input, selected) => {
   }
   const write = (key) => {
     const id = ids[key],
-      r = routes[id],
+      r =
+        id === "ranking" && armyOption && result.useRankingAlternative
+          ? armyOption
+          : routes[id],
       e = r.economy;
     result.selectedRoute = id;
     if (day === 2)
@@ -1095,6 +1154,7 @@ window.localRender = (root, result, input, selected) => {
           })
         : common(r, key);
     const hero = panel.querySelector(".result-hero");
+    if (r.ranking && armyOption) rankingArmy(hero, r);
     const picker = hero?.querySelector(".route-actions");
     if (picker) {
       picker.setAttribute("role", "group");

@@ -1,3 +1,23 @@
+.north-rank-army {
+  background: var(--surface);
+  border-left: 3px solid var(--verd);
+  margin: 12px 0;
+  padding: 10px 12px;
+  line-height: 1.75;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.north-rank-army > strong {
+  color: var(--bronze);
+}
+.north-rank-army .is-current {
+  font-weight: 650;
+  color: var(--verd);
+}
+.north-rank-army button {
+  margin-top: 8px;
+  min-height: 44px;
+}
 .north-troop-times {
   display: grid;
   grid-template-columns: auto auto;
