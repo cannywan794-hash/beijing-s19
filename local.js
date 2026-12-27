@@ -47,6 +47,12 @@
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
 window.northArmyOutdated = (result, input) => {
+  if (result.day === 2)
+    return (
+      !result.timedRevision &&
+      input?.career === "advisor" &&
+      input.seasonalEvents?.length === 2
+    );
   if (result.day === 1)
     return (
       !result.militaryRevision &&
@@ -191,6 +197,34 @@ window.localRender = (root, result, input, selected) => {
   const vec = (a) => a.map(fmt).join(" / ");
   // Keep payments separate when several upgrades share a minute.
   // Post-finish receipts are for comparison only and never enter this list.
+  function groupedCredit(timeline) {
+    const grouped = [];
+    for (const e of timeline) {
+      const previous = grouped.at(-1);
+      if (
+        e.pool !== "自选资源" ||
+        previous?.pool !== e.pool ||
+        previous.t !== e.t
+      ) {
+        grouped.push(e);
+        continue;
+      }
+      const amount = e.amount.map((n, i) => n + previous.amount[i]);
+      const parts = amount
+        .map((n, i) => n && ["木材", "铁矿", "石料"][i] + fmt(n) + "万")
+        .filter(Boolean);
+      grouped[grouped.length - 1] = {
+        ...e,
+        amount,
+        title:
+          "自选资源 " +
+          fmt(amount.reduce((a, b) => a + b, 0)) +
+          " 万 → " +
+          parts.join("、"),
+      };
+    }
+    return grouped;
+  }
   function creditSchedule(timeline) {
     const visits = [];
     let payment;
@@ -852,7 +886,7 @@ window.localRender = (root, result, input, selected) => {
       })
       .join("");
     const ls = [];
-    for (const e of events) {
+    for (const e of groupedCredit(events)) {
       if (
         (e.kind === "allocation" && e.pool !== "自选资源") ||
         (e.kind === "yield" && e.title.endsWith("增产")) ||
@@ -1386,6 +1420,10 @@ window.localRender = (root, result, input, selected) => {
             picker
           ).after(schedule);
       }
+    }
+    if (day === 2 && hero) {
+      const schedule = creditSchedule(r.timeline);
+      if (schedule) hero.querySelector(".time-cards")?.after(schedule);
     }
     const tip = hero?.querySelector("[data-manual-tip]");
     if (tip) {
