@@ -1,0 +1,53 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-opening-web
+  data-calculator-variant="assistant-sanmou"
+  data-theme="light"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>2A北境 · S19 开荒指引</title>
+    <link rel="icon" href="./seal.svg" />
+    <script>
+      try {
+        var k = "sanmou:web:tool:v1";
+        var t = JSON.parse(localStorage.getItem(k) || "null");
+        if (!t || !t.toolId) {
+          localStorage.setItem(
+            k,
+            JSON.stringify({ toolId: "chapter1112", chapterId: "chapter1112" }),
+          );
+        }
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="./local.css" />
+    <script src="./local.js"></script>
+    <script
+      type="module"
+      crossorigin
+      src="./assets/workspace-Wt8mBHsN.js"
+    ></script>
+    <link rel="stylesheet" crossorigin href="./assets/workspace-uSLg_DGT.css" />
+    <link rel="stylesheet" href="./guide.css" />
+    <link rel="stylesheet" href="./share.css" />
+    <script defer src="./share.js"></script>
+  <script src="./browser-plan.js"></script>
+</head>
+  <body class="has-sessions">
+    <header class="north-top">
+      <nav aria-label="开荒导航">
+        <a class="north-brand" href="./#guide"
+          ><img width="30" height="30" src="./seal.svg" alt="" />切换阶段</a
+        >
+        <button type="button" id="northSessions">会话</button>
+        <button type="button" id="northTools">工具箱</button>
+        <button type="button" data-share>分享</button>
+        <button type="button" id="northHelp" aria-label="使用说明">?</button>
+      </nav>
+    </header>
+    <div id="workspaceShell"></div>
+    <script src="./guide.js"></script>
+  </body>
+</html>

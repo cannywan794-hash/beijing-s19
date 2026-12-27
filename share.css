@@ -1,0 +1,88 @@
+dialog.north-share {
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0 20px 18px;
+  width: min(94vw, 490px);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #fffefa;
+  border: 1px solid #e9e2d9;
+  border-radius: 17px;
+  font: 15px/1.55 system-ui;
+  color: #243431;
+  box-shadow: 0 20px 60px #21241d44;
+  color-scheme: light;
+  text-align: center;
+}
+.north-share::backdrop {
+  background: #19272599;
+  backdrop-filter: blur(5px);
+}
+.north-share form {
+  display: flex;
+  position: sticky;
+  top: 0;
+  background: #fffefa;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 17px;
+  padding: 12px 0;
+  margin: 0 0 14px;
+  border-bottom: 1px solid #eae8de;
+}
+.north-share button,
+.north-share input {
+  font: inherit;
+  cursor: pointer;
+  background: #f5f4ee;
+  color: inherit;
+  border-radius: 8px;
+  border: 1px solid #ebe8df;
+  min-height: 40px;
+}
+.north-share form button {
+  width: 38px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+.north-share a {
+  color: #346962;
+  text-decoration: underline;
+  font-weight: 600;
+}
+.north-share img {
+  display: block;
+  margin: 0 auto 8px;
+  width: min(76%, 39vh);
+  box-shadow: 0 4px 18px #31221520;
+  border-radius: 8px;
+}
+.north-share p {
+  font-size: 14px;
+  color: #625d53;
+  margin: 10px 0;
+}
+.north-share input {
+  cursor: text;
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+}
+.north-share div {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.north-share div button {
+  flex: 1;
+}
+.north-share div button:first-child {
+  background: #a33b2a;
+  color: white;
+}
+.north-share [role="status"]:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  color: #346962;
+}

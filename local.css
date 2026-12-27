@@ -1,0 +1,163 @@
+.day3-ranking-options #rankingSeasonWrap .ranking-field[hidden],
+#trainingRow .opt-switch[hidden] {
+  display: none;
+}
+#rankingSeasonWrap:has(.ranking-field[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.offline-links {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.offline-links a {
+  color: inherit;
+  text-decoration: none;
+}
+.offline-help {
+  max-width: min(490px, 90vw);
+  background: var(--paper, #fffcf5);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 26px;
+  border-radius: 14px;
+  margin: auto;
+  line-height: 1.75;
+}
+.offline-help p {
+  margin: 12px 0;
+}
+.offline-help::backdrop {
+  background: #120c0755;
+}
+.local-ready > :not(.local-native):not([data-stale-notice]) {
+  display: none !important;
+}
+.local-native {
+  display: contents;
+}
+.offline-panel {
+  display: block;
+  gap: 14px;
+  min-width: 0;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.offline-panel article.card {
+  display: block;
+  padding: 18px;
+  min-width: 0;
+}
+.offline-panel h2 {
+  margin-bottom: 12px;
+  font-size: 18px;
+}
+.offline-panel p {
+  margin: 9px 0;
+}
+.offline-panel small,
+.offline-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+  opacity: 0.86;
+}
+.offline-panel table {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.offline-panel :is(th, td) {
+  padding: 8px 3px;
+  text-align: right;
+  border-bottom: 1px solid #a8854733;
+}
+.offline-panel th:first-child {
+  text-align: left;
+}
+.offline-panel details {
+  padding: 12px 0;
+  border-bottom: 1px solid #a8854740;
+}
+.offline-panel summary {
+  cursor: pointer;
+}
+.offline-panel time {
+  margin-right: 12px;
+  color: var(--bronze, #91683d);
+  font-weight: 650;
+}
+.offline-step {
+  margin: 12px 0 0 6px;
+  border-left: 2px solid #b7945a77;
+  padding-left: 10px;
+}
+.offline-step small {
+  display: block;
+}
+.offline-warn,
+.local-ready[data-state="stale"] .offline-panel:before {
+  color: var(--cinnabar, #ad4334);
+}
+.local-ready[data-state="stale"]:not(:has([data-stale-notice]:not([hidden]))) .offline-panel:before {
+  content: "参数已变更，请重新规划。";
+}
+@media (max-width: 580px) {
+  .offline-panel article.card {
+    padding: 12px;
+  }
+  .offline-panel table {
+    font-size: 11px;
+  }
+  .offline-panel summary span {
+    display: block;
+    margin-top: 4px;
+  }
+}
+.offline-refine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.offline-refine button {
+  white-space: nowrap;
+}
+
+.offline-panel.local-ledger {
+  display: block;
+  padding: 16px;
+  grid-column: 1/-1;
+}
+.local-ledger > summary {
+  font-weight: 600;
+}
+.local-ledger[open] > summary {
+  margin-bottom: 12px;
+}
+.local-ledger {
+  overflow-x: auto;
+}
+.local-native .alloc-grid {
+  display: grid;
+  gap: 12px;
+}
+.local-native .time-card [data-result-date] {
+  display: block;
+}
+
+.local-native #c13DeadlineAlert {
+  color: var(--ink);
+  background: var(--error-bg);
+  border-left: 3px solid var(--cinnabar);
+  padding: 10px 13px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.local-native #c13DeadlineAlert strong {
+  display: block;
+  color: var(--cinnabar);
+  font-size: 15px;
+}

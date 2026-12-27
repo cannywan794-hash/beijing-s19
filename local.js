@@ -1,0 +1,1357 @@
+"use strict";
+// Keep a direct chapter link in sync with subsequent in-page navigation.
+window.localShowTool = (id, session) => {
+  window.northGuide?.(id, session);
+  const url = new URL(location.href);
+  url.searchParams.delete("rules");
+  url.searchParams.set("tool", id);
+  if (url.href !== location.href) history.replaceState(history.state, "", url);
+};
+window.localPanel = (footer) => {
+  const c = document.createElement("div");
+  c.className = "pass-links offline-links";
+  c.innerHTML =
+    '<button type="button">本地计算 · 使用说明</button><a href="./fenglang/" target="_blank">封狼居胥图鉴 ↗</a>';
+  const dialog = document.createElement("dialog");
+  dialog.className = "offline-help";
+  dialog.innerHTML =
+    '<h2>开荒指引使用说明</h2><p>选择章节，填入当前库存、每小时产量及已完成任务。数量按页面标注输入，资源以万为单位。已到账奖励应计入库存。</p><p>本地引擎比较多种升级顺序和军屯分配。结果为估算，无需登录或购买。拒绝熬夜路线允许零点操作，之后休息至 07:00。自动到账不受限制。</p><p>冲榜按截止时间估算升级繁荣，部分职业与赛季奖励尚未完整实现。各章节的假设见规划结果。</p><p>会话仅保存在此浏览器。清理站点数据会移除这些记录。</p><form method="dialog"><button class="primary">知道了</button></form>';
+  footer.prepend(c);
+  document.body.append(dialog);
+  const openRules = () => dialog.showModal();
+  c.querySelector("button").onclick = openRules;
+  return { open: openRules, openRules, decorateTool: () => () => {} };
+};
+window.localRender = (root, result, input, selected) => {
+  const { day, comparisonAt, candidates, limit } = result;
+  const alternate =
+    day === 4 && result.alternative?.timeline && result.alternative;
+  const useAlternate = alternate && result.useAlternate;
+  const improved = day === 4 && result.investmentAlternatives;
+  const useInvestment = Boolean(improved && result.useInvestment);
+  const routes = {
+    ...result.routes,
+    ...(useAlternate ? { fastest: alternate } : {}),
+    ...(useInvestment ? improved : {}),
+  };
+  const esc = (v) =>
+    String(v).replace(
+      /[&<>"']/g,
+      (k) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[k],
+    );
+  const time = (n) => {
+    if (day === 4)
+      return (
+        "第" +
+        (Math.floor(n / 1440) + 1) +
+        "天 " +
+        String(Math.floor((n % 1440) / 60)).padStart(2, "0") +
+        ":" +
+        String(n % 60).padStart(2, "0")
+      );
+    return new Date(n + 28800000)
+      .toISOString()
+      .slice(5, 16)
+      .replace("T", " ")
+      .replace("-", "/");
+  };
+  const fmt = (n) =>
+    Number((n / 10000).toFixed(4)).toLocaleString("zh-CN", {
+      maximumFractionDigits: 4,
+    });
+  const vec = (a) => a.map(fmt).join(" / ");
+  const rows = (list) =>
+    "<table><thead><tr><th>项目</th><th>木材</th><th>铁矿</th><th>石料</th></tr></thead><tbody>" +
+    list
+      .map(
+        ([label, v]) =>
+          "<tr><th>" +
+          label +
+          "</th>" +
+          v.map((n) => "<td>" + fmt(n) + "</td>").join("") +
+          "</tr>",
+      )
+      .join("") +
+    "</tbody></table>";
+  root.hidden = false;
+  root.classList.add("show");
+  root.dataset.state = "current";
+  if (day === 2) root.setAttribute("aria-label", "当前参数的模拟结果");
+  const stale = root.querySelector("[data-stale-notice]");
+  if (stale) stale.hidden = true;
+  const note = root.querySelector("#resultNote");
+  if (note) {
+    note.hidden = true;
+    note.textContent = "";
+  }
+  const ui = window.localUI;
+  const ids = {
+    investment: "yield",
+    ordinary: "fastest",
+    noNight: "rest",
+    ranking: "ranking",
+  };
+  const reference = input.morning ?? input.day3 ?? input.day4;
+  let panel = root;
+  if (day !== 4) {
+    root.classList.add("local-ready");
+    panel = root.querySelector(".local-native");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "local-native";
+      root.append(panel);
+      // The chapter form invalidates the native controls on edits. Keep
+      // the local route chooser and refinement button in the same state.
+      if (day === 2 || day === 3) {
+        const observer = new MutationObserver(() => {
+          if (root.dataset.state !== "stale") return;
+          for (const button of panel.querySelectorAll(
+            "[data-economic-route], [data-local-more]",
+          ))
+            button.disabled = true;
+        });
+        observer.observe(root, {
+          attributes: true,
+          attributeFilter: ["data-state"],
+        });
+      }
+    }
+  }
+  const dayLabel = (t) => ui.day(t, reference, day + 1);
+  const dateLabel = (t) => dayLabel(t) + " " + ui.date(t).split(" ")[1];
+  function allocation(r) {
+    const byDate = new Map();
+    const ensureDay = (label) => {
+      if (!byDate.has(label))
+        byDate.set(
+          label,
+          day === 3
+            ? new Map(
+                ["蓝箱（个）", "紫箱（个）", "屯田（次）", "军屯（次）"].map(
+                  (name) => [name, [0, 0, 0]],
+                ),
+              )
+            : new Map(),
+        );
+      return byDate.get(label);
+    };
+    if (day === 3 || day === 1) {
+      ensureDay(dayLabel(reference - 86400000));
+      ensureDay(dayLabel(reference));
+    }
+    for (const e of r.timeline) {
+      if (e.alignment) continue;
+      const army = e.title.includes("军屯");
+      if (!e.pool && !army && e.kind !== "allocation") continue;
+      const label =
+        day === 1
+          ? e.t < reference
+            ? "第一天"
+            : "第二天"
+          : dayLabel(e.t - 7 * 3600000);
+      const groups = ensureDay(label);
+      const name = army
+        ? "军屯（次）"
+        : e.pool === "屯田"
+          ? day === 1
+            ? e.unit / 10000 + "级屯田（次）"
+            : day === 3
+              ? "屯田（次）"
+              : "屯田（次，单次" + fmt(e.unit) + "万）"
+          : e.pool && e.pool !== "自选资源"
+            ? e.pool + "（个）"
+            : day === 1
+              ? (e.t < reference ? "首日" : "次日") + "可分配（万）"
+              : "可分配资源（万）";
+      if (!groups.has(name)) groups.set(name, [0, 0, 0]);
+      const v = groups.get(name);
+      if (e.pool && e.pool !== "自选资源") v[e.resource] += e.count;
+      else e.amount.forEach((n, i) => (v[i] += n / (army ? 103500 : 10000)));
+    }
+    if (day === 1) {
+      // Display the same resource rows regardless of the order of purchases.
+      const order = (name) => {
+        if (name === "蓝箱（个）") return 0;
+        if (name === "紫箱（个）") return 1;
+        if (name.includes("可分配")) return 2;
+        if (name.includes("屯田")) return 3;
+        return 4;
+      };
+      for (const [date, groups] of byDate) {
+        byDate.set(
+          date,
+          new Map([...groups].sort(([a], [b]) => order(a) - order(b))),
+        );
+      }
+    }
+    if (!byDate.size) byDate.set(dayLabel(r.start), new Map());
+    return [...byDate]
+      .map(
+        ([date, groups]) =>
+          `<section class="alloc-day"><h4>${date}</h4><div class="table-wrap">${ui.table(
+            [...groups]
+              .map(([k, v]) => {
+                const unit =
+                  day === 3
+                    ? k.includes("（次")
+                      ? "次"
+                      : k.includes("（个")
+                        ? "个"
+                        : "万"
+                    : "";
+                return `<tr><th scope="row">${esc(k)}</th>${v.map((n) => "<td>" + (n ? +n.toFixed(4) + unit : "—") + "</td>").join("")}</tr>`;
+              })
+              .join(""),
+          )}</div></section>`,
+      )
+      .join("");
+  }
+  function dayThreeTitle(r, e) {
+    const dayName = e.t < reference ? "第三天" : "第四天";
+    if (e.title.startsWith("经商 · ")) return "使用" + dayName + "经商";
+    if (e.title === "屯垦") return "使用" + dayName + "屯垦";
+    if (e.title === "以战养战") return dayName + e.title;
+    if (e.title === "军演首通") return "第四天07:00资源到账";
+    if (e.title === "迁入国都（产量估算）") return "迁城国都";
+    if (e.key === "mill" && !e.ranking)
+      return e.title.replace(/^第二磨坊/, "磨坊");
+    if (e.title !== "五谷丰登" || e.t < reference) return e.title;
+    // Land, grain and chapter rewards can all occur at 07:00. The ledger
+    // order, rather than the shared timestamp, determines the active plots.
+    const earlier = r.timeline.slice(0, r.timeline.indexOf(e));
+    const phase = earlier.some((a) => a.title.startsWith("第15章外城"))
+      ? "第15章新增土地完成后"
+      : earlier.some((a) => a.title.startsWith("第14章外城"))
+        ? "第14章新增土地完成后"
+        : earlier.some((a) => a.title === "完成第14章")
+          ? "第15章完成前"
+          : "第14章完成前";
+    return phase + "使用五谷丰登";
+  }
+  function careerReceipts(r) {
+    const lines = [];
+    const resources = (amount) =>
+      amount
+        .map((n, i) => ["木材", "铁矿", "石料"][i] + fmt(n) + "万")
+        .join("，");
+    for (const [index, e] of r.timeline.entries()) {
+      if (e.alignment) continue;
+      const label = ui.date(e.t) + " ";
+      if (e.kind === "supply" && !/^(初始可用|当日屯田)/.test(e.title)) {
+        if (
+          e.title.startsWith("讨贼及俸禄") &&
+          r.timeline[index - 1]?.title === "军演首通"
+        )
+          continue;
+        const salary = e.title.match(/^(第[三四]天国都俸禄) · 紫箱×(\d+)$/);
+        const trade = e.title.match(/^经商 · 紫箱×(\d+)$/);
+        if (trade) {
+          lines.push(label + dayThreeTitle(r, e) + "：" + trade[1] + "个紫箱");
+          continue;
+        }
+        lines.push(
+          label +
+            (salary
+              ? "领取" + salary[1] + "：" + salary[2] + "个紫箱"
+              : e.title),
+        );
+      }
+      if (e.kind !== "income" || /军屯|任务奖励/.test(e.title)) continue;
+      const title = dayThreeTitle(r, e);
+      const next = r.timeline[index + 1];
+      if (
+        e.title === "军演首通" &&
+        next?.t === e.t &&
+        next.title.startsWith("讨贼及俸禄")
+      ) {
+        const rewards = ["军演：" + resources(e.amount).replaceAll("，", "、")];
+        const blue = next.title.match(/蓝箱×(\d+)/)?.[1];
+        const purple = next.title.match(/紫箱×(\d+)/)?.[1];
+        if (blue)
+          rewards.push(
+            "讨贼：" +
+              blue +
+              "个蓝箱" +
+              (input.career === "runner" && blue === "40"
+                ? "（含战利天赋，两次各20个）"
+                : ""),
+          );
+        if (purple) rewards.push("第四天国都俸禄：" + purple + "个紫箱");
+        lines.push(
+          label +
+            title +
+            "：" +
+            rewards.join("；") +
+            "（已纳入配平，请勿重复添加）",
+        );
+        continue;
+      }
+      lines.push(label + title + "：" + resources(e.amount));
+    }
+    if (!lines.length) lines.push("没有额外职业或固定资源。");
+    return (
+      '<div class="alloc-career"><h4>职业与固定资源</h4>' +
+      lines.map((s) => "<p>" + esc(s) + "</p>").join("") +
+      "</div>"
+    );
+  }
+  function palaceAdvice(r) {
+    const cost = r.timeline.find(
+      (e) => e.key === "palace" && e.level === 7,
+    )?.amount;
+    if (!cost) return "";
+    const { stock, production } = r.economy.initial;
+    const gaps = cost.map((n, i) => Math.max(n - stock[i], 0));
+    const hours = gaps.map((v, i) => (v ? v / production[i] : 0));
+    const [slow, next] = [...hours].sort((a, b) => b - a);
+    // Two equally limiting resources have no positive one-resource boost.
+    const balanced = slow === next;
+    const rows = gaps.map((v, i) => {
+      let hint = balanced ? "按3:3:4同步提升" : "";
+      if (!balanced && v && hours[i] === slow) {
+        // In the one-resource case compare against a ten-minute target.
+        const target = next || 1 / 6;
+        const boost = Math.max(0, v / target - production[i]);
+        hint = !Number.isFinite(target)
+          ? "没有可作参照的到齐时间"
+          : boost < 5
+            ? "按3:3:4同步提升"
+            : "优先提升" +
+              (boost / 10000).toLocaleString("zh-CN", {
+                maximumFractionDigits: 3,
+              }) +
+              "万/小时产量";
+      }
+      return (
+        "<tr><th>" +
+        ["木材", "铁矿", "石料"][i] +
+        "</th><td>" +
+        fmt(v) +
+        "万</td><td>" +
+        hint +
+        "</td></tr>"
+      );
+    });
+    return (
+      '<div class="goal-block"><h3>七本资源建议</h3><table class="alloc-table palace-advice"><colgroup><col class="resource-name"><col class="stock-gap"><col></colgroup><thead><tr><th>资源</th><th>尚缺库存</th><th>产量建议</th></tr></thead><tbody>' +
+      rows.join("") +
+      '</tbody></table><p class="hint">按起始库存和自然产量估算，未扣除未开箱和后续补给。</p></div>'
+    );
+  }
+  // Group successive plots within a chapter, retaining all the individual
+  // production changes in the ledger.
+  function firstTimeline(events) {
+    let taken = input.reviewLandCount ?? 0;
+    const points = [];
+    for (const e of events) {
+      if (e.kind === "cost") {
+        points.push(e);
+        continue;
+      }
+      if (e.kind === "chapter") {
+        const first = e.title === "完成第11章";
+        const goal = first ? 4 : 9;
+        if (taken >= goal) continue;
+        points.push({
+          ...e,
+          title: first ? "完成第11章，领取木铁各一块6级内城地" : e.title,
+        });
+        points.push({
+          kind: "slots",
+          title: "开放" + (goal - taken) + "块外城地",
+          t: e.t,
+        });
+        taken = goal;
+      } else if (e.kind === "yield" && e.title.startsWith("外城")) {
+        const index = e.production.findIndex((n) => n > 0);
+        if (index >= 0)
+          points.push({
+            ...e,
+            kind: "land",
+            title: "新增外城" + ["木", "铁", "石"][index] + "地完成",
+          });
+      } else if (e.kind === "income" && !e.title.startsWith("领取任务")) {
+        const title = e.title.startsWith("军屯 · ")
+          ? "军屯到账"
+          : e.title === "次日军演首通"
+            ? "次日军演首通奖励"
+            : e.title;
+        points.push({ ...e, title });
+      } else if (e.kind === "supply" && !e.title.startsWith("初始箱子")) {
+        const title = e.title.startsWith("次日屯田与讨贼")
+          ? [
+              e.title.includes("屯田×") ? "次日内城屯田可用（含首日结转）" : "",
+              e.title.match(/蓝箱×\d+/)?.[0],
+            ]
+              .filter(Boolean)
+              .join("；")
+          : e.title;
+        points.push({ ...e, kind: "pool", title });
+      } else if (e.kind === "allocation" && e.pool === "自选资源")
+        points.push({
+          ...e,
+          source: e.t < reference ? "flexCurrent" : "flexNext",
+        });
+    }
+    return ui.firstTimeline(points);
+  }
+  function rankingDetail(r) {
+    const rank = r.ranking;
+    const upgrades = r.timeline
+      .filter((e) => e.kind === "cost")
+      .slice(-rank.goals.length);
+    const unused = r.economy.unused;
+    const bonus = rank.goals.reduce((v, e) => v + e.gain, 0);
+    const timeline = rank.goals.map((e, i) => ({
+      title: upgrades[i].title.replace("①", "1").replace("②", "2"),
+      cost: upgrades[i].amount,
+      t: (upgrades[i].t - r.start) / 60000,
+      gain: e.gain,
+    }));
+    return ui.ranking({
+      origin: r.start,
+      until: r.end,
+      season: input.rankingSeason,
+      gain: rank.gain,
+      stageGain: rank.gain - bonus,
+      plan: {
+        gain: bonus,
+        timeline,
+        stock: r.economy.stock,
+        remaining: {
+          blue: Number(unused.蓝箱 ?? 0),
+          purple: Number(unused.紫箱 ?? 0),
+          farms: Number(unused.屯田 ?? 0),
+          flexible: Number(unused.自选资源 ?? 0),
+        },
+      },
+    });
+  }
+  function chapter13(r, key, table) {
+    const events = r.timeline;
+    const before = r.start < reference;
+    const stone = events
+      .filter((e) => e.key === "stone" && (!before || e.t < reference))
+      .at(-1);
+    const grain = events.find(
+      (e) => e.title === "五谷丰登" && e.t >= reference,
+    );
+    const grainLabel =
+      input.career !== "store"
+        ? "不适用"
+        : grain
+          ? ui.date(grain.t).split(" ")[1] + "开"
+          : input.grain3 === "used"
+            ? "已使用"
+            : "未使用";
+    const novice = result.newbie ?? reference + 180 * 60000;
+    const canRush =
+      Number.isFinite(routes.fastest?.chapterAt) &&
+      routes.fastest.chapterAt < novice;
+    const available = {
+      ordinary: canRush,
+      investment: true,
+      noNight: !!routes.rest,
+    };
+    // Without a novice route there is no comparison table. Keep the
+    // route switcher, including the disabled fastest route, on its own.
+    const summary = canRush
+      ? ui.summary(table, {
+          selected: key,
+          formatTime: ui.date,
+          availableRoutes: available,
+        })
+      : '<div class="route-actions" role="group" aria-label="查看规划路线">' +
+        [
+          ["investment", "最高收益"],
+          ["ordinary", "最速过章"],
+          ["noNight", "拒绝熬夜"],
+        ]
+          .map(
+            ([id, label]) =>
+              `<button type="button" class="secondary" data-economic-route="${id}" aria-pressed="${key === id}"${available[id] ? "" : " disabled"}>${label}</button>`,
+          )
+          .join("") +
+        "</div>";
+    const tips = [];
+    // Keep long-range forecasts in the local ledger. They assume no
+    // further daily supplies and cannot certify the novice deadline.
+    const pending =
+      result.contingency === null ||
+      result.contingency > reference + (310 + 1440) * 60000;
+    if (!canRush)
+      tips.push(
+        r.start >= novice
+          ? "新手期已结束。"
+          : pending
+            ? "新手期内最速过章尚未完成核验。"
+            : "按当前设置，未找到在新手期结束前（" +
+              ui.date(novice) +
+              "）过章的方案。",
+      );
+    if (result.contingency !== undefined)
+      tips.push(
+        "不计远征/封狼居胥奖励的候补（不限操作时段）：" +
+          (pending
+            ? "尚未完成核验。"
+            : "预计于" + ui.date(result.contingency) + "过章。"),
+      );
+    let alert = "";
+    if (Number.isFinite(limit) && r.chapterAt > limit) {
+      const fastest = routes.fastest?.chapterAt;
+      const late = Math.ceil((r.chapterAt - limit) / 60000);
+      const remaining = Math.floor((novice - r.chapterAt) / 60000);
+      const clock = (t) => time(t).slice(-5);
+      const title =
+        canRush && fastest > limit ? "安全时间无法达成" : "本路线晚于安全时间";
+      const label = key === "ordinary" ? "最快" : "本路线";
+      const details = [
+        `设定 ${clock(limit)}，${label} ${clock(r.chapterAt)} 过章，晚 ${late} 分钟。`,
+        remaining > 0
+          ? `距新手期结束还有 ${remaining} 分钟。`
+          : "过章时已超出新手期。",
+      ];
+      if (canRush && fastest < r.chapterAt)
+        details.push(`最快可于 ${clock(fastest)} 过章。`);
+      alert = `<div id="c13DeadlineAlert" role="status"><strong>${title}</strong><span>${details.join(" ")}</span></div>`;
+    }
+    const groups = new Map();
+    const group = (day) => {
+      if (!groups.has(day))
+        groups.set(
+          day,
+          new Map(["蓝箱", "紫箱", "屯田", "军屯"].map((k) => [k, [0, 0, 0]])),
+        );
+      return groups.get(day);
+    };
+    const expedition = [0, 0, 0],
+      receipts = [];
+    if (before) group("第二天");
+    group("第三天");
+    for (const e of events) {
+      const target = group(e.t < reference ? "第二天" : "第三天");
+      if (e.pool && e.pool !== "自选资源") {
+        target.get(e.pool)[e.resource] += e.count - (e.expeditionUsed ?? 0);
+        expedition[e.resource] += e.expeditionUsed ?? 0;
+      } else if (e.title.startsWith("军屯")) {
+        e.amount.forEach((v, i) => (target.get("军屯")[i] += v / 103500));
+      } else if (e.kind === "allocation") {
+        if (!target.has("可分配资源")) target.set("可分配资源", [0, 0, 0]);
+        e.amount.forEach((v, i) => (target.get("可分配资源")[i] += v / 10000));
+      } else if (e.kind === "income" && !e.title.endsWith("任务奖励")) {
+        const name =
+          e.title === "五谷丰登"
+            ? "使用" + (e.t < reference ? "第二天" : "第三天") + "五谷丰登"
+            : e.title === "军演首通"
+              ? "军演第6—7章首通"
+              : e.title;
+        receipts.push(
+          ui.date(e.t) +
+            " " +
+            name +
+            " · " +
+            e.amount
+              .map((v, i) => ["木材", "铁矿", "石料"][i] + fmt(v) + "万")
+              .join("、"),
+        );
+      } else if (
+        e.kind === "supply" &&
+        !e.expeditionGrant &&
+        !e.title.startsWith("初始") &&
+        !e.title.startsWith("当日屯田")
+      ) {
+        receipts.push(ui.date(e.t) + " " + e.title);
+      }
+    }
+    if (expedition.some(Boolean))
+      groups.set(
+        "12:10领取远征/封狼居胥奖励后",
+        new Map([["远征/封狼居胥蓝箱", expedition]]),
+      );
+    const allocations = [...groups]
+      .map(([day, sources]) => {
+        const body = [...sources]
+          .map(([name, v]) => {
+            const unit =
+              name.endsWith("屯") || name === "屯田"
+                ? "次"
+                : name === "可分配资源"
+                  ? "万"
+                  : "个";
+            return (
+              '<tr><th scope="row">' +
+              name +
+              (name.includes("远征") ? "" : "（" + unit + "）") +
+              "</th>" +
+              v
+                .map((n) => "<td>" + (n ? +n.toFixed(4) + unit : "—") + "</td>")
+                .join("") +
+              "</tr>"
+            );
+          })
+          .join("");
+        return (
+          '<section class="alloc-day"><h4>' +
+          day +
+          '</h4><div class="table-wrap">' +
+          ui.table(body) +
+          "</div></section>"
+        );
+      })
+      .join("");
+    const ls = [];
+    for (const e of events) {
+      if (
+        e.kind === "allocation" ||
+        (e.kind === "yield" && e.title.endsWith("增产")) ||
+        e.title.endsWith("任务奖励")
+      )
+        continue;
+      if (
+        e.kind === "supply" &&
+        !e.expeditionGrant &&
+        !e.title.startsWith("经商")
+      )
+        continue;
+      if (
+        e.kind === "cost" &&
+        e.level <
+          ({ barracks: 15, recruit: 8, warehouse: 8, resident: 13 }[e.key] ?? 0)
+      )
+        continue;
+      let title = e.title;
+      if (e.expeditionGrant)
+        title =
+          "远征/封狼居胥预计奖励到账（按" +
+          e.expeditionGrant +
+          "个蓝箱兜底估算）";
+      if (e.key === "cone" && e.amount[0] > 30000) title += "（含前置科技）";
+      if (e.kind === "income" && e.title.startsWith("军屯")) continue;
+      if (e.title === "军演首通") title = "第三天07:00资源到账";
+      if (e.title === "五谷丰登")
+        title = "使用" + (e.t < reference ? "第二天" : "第三天") + "五谷丰登";
+      const previous = ls.at(-1);
+      if (
+        e.title === "五谷丰登" &&
+        e.t >= reference &&
+        previous?.t === e.t &&
+        (previous.title === "第三天07:00资源到账" ||
+          previous.title.startsWith("第13章新增土地生效"))
+      ) {
+        previous.title += "；" + title;
+        continue;
+      }
+      ls.push({ ...e, title, upgrade: e.kind === "cost" });
+    }
+    const remaining = r.economy.expeditionRemaining;
+    const pastExpedition = r.start >= reference + 310 * 60000;
+    const reminder = pastExpedition
+      ? "已到第三天 12:10，请把实际收到的远征奖励计入库存或剩余箱数。本次不会再发放预计蓝箱。"
+      : "第三天 12:10 预计领取远征/封狼居胥奖励，按 400 个蓝箱（200 万资源）估算。领取后请按实际库存和剩余箱数重算。";
+    return `<article class="card result-hero">
+      <div class="card-head"><h2>模拟结果</h2></div>
+      ${alert}
+      <section class="goal-block economic-comparison">${summary}${tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : ""}</section>
+      <div class="time-cards">
+        <div class="time-card"><span>第13章</span><strong>${dateLabel(r.chapterAt)}</strong><small data-result-date>${ui.date(r.chapterAt).split(" ")[0]}</small></div>
+        <div class="time-card"><span>第二石工所</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) + "达成" : "保持当前等级"}</small></div>
+        <div class="time-card"><span>第三天五谷</span><strong>${grainLabel}</strong></div>
+      </div></article>
+      <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div>
+        <div class="alloc-grid">${allocations}</div><div class="alloc-career"><h4>职业与固定资源</h4>${receipts.map((line) => "<p>" + esc(line) + "</p>").join("") || "<p>没有额外职业资源。</p>"}
+        <p>${reminder} <a href="./fenglang/" target="_blank" rel="noopener">查看封狼居胥图鉴</a>${remaining != null ? " 预计箱子还剩 " + Number(remaining) + " 个。" : ""}</p></div>
+      </article>
+      <article class="card"><div class="card-head"><h2>完整时间轴</h2></div><p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。</p><div class="timeline">${ui.timeline(ls, reference, 3, true)}</div></article>`;
+  }
+  function common(r, key) {
+    if (day === 1 && r.completeReview)
+      return `<article class="card"><div class="card-head"><h2>第11、12章已完成</h2></div><section class="economic-comparison review-complete"><p>9 块新增外城地已计入当前产量，无需再安排操作。</p>${ui.controls(key)}</section></article>`;
+    const values = {
+      investment: routes.yield,
+      ordinary: routes.fastest,
+      noNight: routes.rest,
+    };
+    const table = result.partial
+      ? null
+      : ui.comparison({
+          until: comparisonAt,
+          scale: 10000,
+          routes: values,
+          goalLabel: [
+            "",
+            "完成第11、12章，君王殿7级、军营10级、仓库7级、木铁石与磨坊各13级、四项属性科技3级、雁形阵及方圆阵解锁，并取得9块新增外城地",
+            "完成第13章、第二石工所10级及新增土地开发",
+            "完成第14、15章、资源地科技5级及新增土地开发",
+          ][day],
+          chapterAt: (q) => q.chapterAt,
+          readyAt: (q) => q.end,
+          economy: (q) => {
+            const book = q.comparison ?? q.economy;
+            return {
+              ...book,
+              wealth: q.comparisonExact ?? q.comparisonValue,
+              poolValue: Math.max(
+                0,
+                (q.comparisonExact ?? q.comparisonValue) -
+                  book.stock.reduce((a, b) => a + b, 0),
+              ),
+            };
+          },
+        });
+    if (day === 2) return chapter13(r, key, table);
+    if (day === 3 && table) {
+      table.alignmentBeforeCutoff = comparisonAt <= limit;
+      const aligned = routes.fastest.comparisonLevels;
+      if (aligned)
+        table.goalLabel +=
+          "，第二木、铁、石建筑统一至" +
+          ["wood", "iron", "stone"].map((k) => Number(aligned[k])).join("/") +
+          "级";
+    }
+    for (const [name, row] of Object.entries(
+      day === 1 ? (table?.rows ?? {}) : {},
+    )) {
+      const stamps = Object.entries(values[name].marks).map(([n, t]) => [
+        n,
+        n === "11" && input.reviewLandCount >= 4 ? null : t,
+      ]);
+      row.milestones = Object.fromEntries(
+        stamps.map(([n, t]) => ["第" + Number(n) + "章", t]),
+      );
+      row.chapterLabel = stamps
+        .map(
+          ([n, t]) =>
+            "第" + Number(n) + "章 " + (t === null ? "已完成" : ui.date(t)),
+        )
+        .join("；");
+    }
+    let comparison = ui.summary(table, {
+      selected: key,
+      formatTime: ui.date,
+      ...(result.partial
+        ? {
+            availableRoutes: {
+              investment: false,
+              ordinary: true,
+              noNight: false,
+            },
+          }
+        : {}),
+    });
+    if (day === 3 && result.manualComparison)
+      comparison += ui.manual(
+        "chapter1415",
+        result.manualComparison,
+        key,
+        input,
+      );
+    if (result.unconfirmed)
+      comparison =
+        '<p class="hint">四种资源产量达标后，请更新库存和任务状态再规划。</p>';
+    if (r.ranking) comparison = ui.controls(key, (k) => !!routes[ids[k]]);
+    if (
+      routes.ranking ||
+      (day === 3 && input.rankingEnabled && !result.unconfirmed)
+    )
+      comparison = comparison.replace(
+        "</div>",
+        `<button type="button" class="secondary" data-economic-route="ranking" aria-pressed="${key === "ranking"}" ${routes.ranking ? "" : "disabled"}>冲榜</button></div>`,
+      );
+    if (r.ranking) comparison += rankingDetail(r);
+    const events = r.timeline;
+    const levels = day === 3 ? input.lv : input.levels;
+    const marks = result.partial
+      ? [14, 15].map((n) => ["第" + n + "章", r.marks[n] ?? null])
+      : Object.entries(r.marks).map(([n, t]) => ["第" + Number(n) + "章", t]);
+    if (result.unconfirmed) marks.push(["第14章", null], ["第15章", null]);
+    if (day === 1 && input.reviewLandCount >= 4 && marks.length)
+      marks[0][1] = undefined;
+    if (day === 1)
+      marks.unshift([
+        "7级君王殿",
+        events.find((e) => e.key === "palace" && e.level === 7)?.t,
+      ]);
+    if (day === 3)
+      marks.push([
+        "资源地5级",
+        events.find((e) => e.key === "tech" && e.level === 5)?.t ??
+          (r.levels.tech >= 5 ? r.start : null),
+      ]);
+    if (
+      day === 3 &&
+      r.chapter14At != null &&
+      r.chapter15At != null &&
+      r.start >= reference &&
+      input.task?.prod &&
+      Object.values(input.task).every(Boolean)
+    ) {
+      marks[0][1] = undefined;
+      if (
+        ["wood", "iron", "stone", "mill"].every((k) => levels?.[k] >= 10) &&
+        !events.some(
+          (e) =>
+            e.key === "training" &&
+            e.t <= r.chapter15At &&
+            e.level === 4 &&
+            (!r.ranking || input.trainingEnabled),
+        )
+      )
+        marks[1][1] = undefined;
+    }
+    const title = day === 1 ? "第一天" : "第三天";
+    const goals =
+      day === 1
+        ? { palace: "君王殿", wood: "木工所", iron: "冶铁场", stone: "石工所" }
+        : {
+            wood: "第二木工所",
+            iron: "第二冶铁场",
+            stone: "第二石工所",
+            tech: "资源地",
+          };
+    const milestones = Object.entries(goals).map(([k, label]) => {
+      const ev = events
+        .filter(
+          (e) =>
+            e.key === k &&
+            !e.alignment &&
+            (r.start >= reference || e.t < reference),
+        )
+        .at(-1);
+      const lv = ev?.level ?? levels?.[k];
+      const at = ev ? ui.date(ev.t) : "";
+      return `<div class="rec"><span>${label}</span><strong>${Number(lv ?? 0)}级</strong><em>${ev ? (day === 3 ? at.split(" ")[1] : at) + "达成" : "保持当前等级"}</em></div>`;
+    });
+    const plots = events
+      .filter(
+        (e) => e.techResource && (r.start >= reference || e.t < reference),
+      )
+      .map((e) => e.level + "级→" + esc(e.techResource));
+    if (day === 3 && !plots.length)
+      plots.push(
+        r.start < reference ? "第三天不新增资源地科技" : "无新增资源地科技",
+      );
+    const outlook =
+      result.partial && result.outlook
+        ? [
+            result.outlook.chapter14At,
+            result.outlook.chapter15At,
+            result.outlook.techAt,
+          ].flatMap((t, i) =>
+            t >= limit && marks[i][1] === null
+              ? [marks[i][0] + " " + dateLabel(t)]
+              : [],
+          )
+        : [];
+    const points =
+      day === 1
+        ? firstTimeline(events)
+        : events
+            .filter(
+              (e) =>
+                !e.alignment &&
+                e.kind !== "allocation" &&
+                (e.kind !== "supply" ||
+                  (day === 3 && e.title.startsWith("经商 · "))) &&
+                !(
+                  day === 3 &&
+                  ((e.kind === "chapter" &&
+                    marks.some(
+                      ([name, t]) =>
+                        t === undefined && e.title === "完成" + name,
+                    )) ||
+                    e.title.endsWith("任务奖励") ||
+                    e.title === "内城地升至12级" ||
+                    (!input.techLandMinutes &&
+                      e.title.startsWith("资源地科技新增")))
+                ) &&
+                !(e.kind === "yield" && e.title.endsWith("增产")) &&
+                !/^领取任务/.test(e.title),
+            )
+            .map((e) => {
+              let title = e.title;
+              if (day === 3) {
+                title = dayThreeTitle(r, e).replace(
+                  /^(木工所|冶铁场|石工所|磨坊)([①②])/,
+                  (_, name, index) => (index === "①" ? "第一" : "第二") + name,
+                );
+                if (title.startsWith("军屯 · "))
+                  title =
+                    "使用" + (e.t < reference ? "第三天" : "第四天") + "军屯";
+                const land = title.match(/^(第1[45]章)外城新增(.+)$/);
+                if (land) {
+                  const plots = [
+                    ...land[2].matchAll(/(\d+)块?(木|铁|石)/g),
+                  ].map(
+                    ([, n, k]) =>
+                      ({ 木: "木材", 铁: "铁矿", 石: "石料" })[k] + n + "块",
+                  );
+                  if (plots.length)
+                    title =
+                      land[1] +
+                      "新增土地完成（外城：" +
+                      plots.join("、") +
+                      "）";
+                }
+              }
+              return { ...e, title, upgrade: e.kind === "cost" };
+            });
+    const landNotice =
+      day === 3 || day === 1
+        ? '<p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。</p>'
+        : "";
+    return `<article class="card result-hero"><div class="card-head"><h2>模拟结果</h2></div>
+      <section class="goal-block economic-comparison">${comparison}</section>
+      <div class="time-cards">${marks.map(([label, t]) => `<div class="time-card"><span>${label}</span><strong>${t ? dateLabel(t) : t === null ? (result.partial ? "午前达不到" : "待确认") : "已完成"}</strong>${t ? "<small data-result-date>" + ui.date(t).split(" ")[0] + "</small>" : ""}</div>`).join("")}</div>
+      ${outlook.length ? `<details class="goal-block"><summary>午后估算</summary><p>${outlook.join("，")}</p><p class="hint">仅按已填补给推算，未计入午后新增补给。请按实领情况重新规划。</p></details>` : ""}
+      ${!r.ranking && limit && r.chapterAt > limit ? '<p class="offline-warn">预计超过' + "午前目标" + " " + ui.date(limit) + "</p>" : ""}
+      <div class="goal-block"><h3>${day === 1 && r.start >= reference ? "当前建筑等级" : (r.start >= reference ? "当前起" : title) + "升级目标"}</h3><div class="recommend">${milestones.join("")}</div>${plots.length ? '<p class="hint">资源地分配：' + plots.join("，") + "</p>" : ""}</div>${day === 1 ? palaceAdvice(r) : ""}</article>
+      <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div><div class="alloc-grid">${allocation(r)}</div>${day === 3 ? careerReceipts(r) : ""}</article>
+      <article class="card"><div class="card-head"><h2>完整时间轴</h2></div>${landNotice}<div class="timeline">${ui.timeline(points, reference, day + 1, true)}</div></article>`;
+  }
+  function ledgerSteps(timeline) {
+    const clusters = [];
+    for (const item of timeline) {
+      if (clusters.at(-1)?.t !== item.t)
+        clusters.push({ t: item.t, items: [] });
+      clusters.at(-1).items.push(item);
+    }
+    return clusters
+      .map(({ t, items }) => {
+        const brief = items
+          .filter((x) => x.kind === "chapter" || x.kind === "cost")
+          .map((x) => x.title);
+        const list = brief.length ? brief : items.map((x) => x.title);
+        return (
+          "<details><summary><time>" +
+          time(t) +
+          "</time><span>" +
+          esc(list.slice(0, 2).join("、")) +
+          (list.length > 2 ? " 等 " + list.length + " 项" : "") +
+          "</span></summary>" +
+          items
+            .map(
+              (x) =>
+                '<div class="offline-step"><b>' +
+                (x.alignment ? "对比结算 · " : "") +
+                esc(x.title) +
+                "</b><small>" +
+                (x.amount.some(Boolean)
+                  ? (x.kind === "cost" ? "消耗 " : "到账 ") +
+                    vec(x.amount) +
+                    " 万 · "
+                  : "") +
+                "结余 " +
+                vec(x.stock) +
+                " 万</small>" +
+                (x.production.some(Boolean)
+                  ? "<small>时产 " + vec(x.rate) + " 万</small>"
+                  : "") +
+                "</div>",
+            )
+            .join("") +
+          "</details>"
+        );
+      })
+      .join("");
+  }
+  const write = (key) => {
+    const id = ids[key],
+      r = routes[id],
+      e = r.economy;
+    result.selectedRoute = id;
+    if (day === 2)
+      root.dataset.route =
+        key === "ordinary"
+          ? "fastest"
+          : key === "noNight"
+            ? "noNight"
+            : "resource";
+    const unused = { ...(r.planEconomy ?? e).unused };
+    if (day === 2 && e.expeditionRemaining)
+      unused.蓝箱 -= e.expeditionRemaining;
+    const usage = Object.entries(unused)
+      .filter(([, v]) => v > 0)
+      .map(([k, n]) => esc(k) + " × " + Number(n))
+      .join("，");
+    panel.innerHTML =
+      day === 4
+        ? ui.day4(dayFourView({ ...result, routes }, input), input, {
+            grouped: true,
+            selected: key,
+          })
+        : common(r, key);
+    const hero = panel.querySelector(".result-hero");
+    if (improved?.[id]) {
+      const gain = Math.round(
+        (improved[id].comparisonExact ?? improved[id].comparisonValue) -
+          (result.routes[id].comparisonExact ??
+            result.routes[id].comparisonValue),
+      );
+      const label = useInvestment
+        ? "当前为本地备选，比参考顺序多 "
+        : "当前为参考顺序。本地备选可多拿 ";
+      hero
+        ?.querySelector(".time-cards")
+        ?.insertAdjacentHTML(
+          "afterend",
+          '<div class="offline-refine"><small>' +
+            label +
+            Number(gain).toLocaleString("zh-CN") +
+            " 资源。" +
+            (improved.rest && improved.yield
+              ? "切换后同步更新收益与拒绝熬夜路线。"
+              : "") +
+            '</small><button type="button" class="secondary" data-investment-toggle>' +
+            (useInvestment ? "返回参考顺序" : "查看更高收益") +
+            "</button></div>",
+        );
+      const toggle = panel.querySelector("[data-investment-toggle]");
+      if (toggle)
+        toggle.onclick = () => {
+          result.useInvestment = !useInvestment;
+          panel.querySelector('[data-economic-route="' + key + '"]').click();
+          panel
+            .querySelector("[data-investment-toggle]")
+            ?.focus({ preventScroll: true });
+        };
+    }
+    const other = useAlternate ? result.routes.fastest : alternate;
+    if (id === "fastest" && other) {
+      hero
+        ?.querySelector(".time-cards")
+        ?.insertAdjacentHTML(
+          "afterend",
+          '<div class="offline-refine"><small>' +
+            (useAlternate
+              ? "当前为备选顺序。默认顺序"
+              : "当前为默认顺序。备选顺序") +
+            time(other.chapterAt) +
+            " 过第16章，" +
+            time(other.end) +
+            ' 达成全部目标。</small><button type="button" class="secondary" data-local-alt>' +
+            (useAlternate ? "返回默认顺序" : "查看备选顺序") +
+            "</button></div>",
+        );
+      const toggle = panel.querySelector("[data-local-alt]");
+      if (toggle)
+        toggle.onclick = () => {
+          result.useAlternate = !useAlternate;
+          panel.querySelector('[data-economic-route="ordinary"]').click();
+          panel
+            .querySelector("[data-local-alt]")
+            ?.focus({ preventScroll: true });
+        };
+    }
+    hero?.insertAdjacentHTML(
+      "beforeend",
+      '<div class="offline-refine"><small>已比较 ' +
+        Number(candidates) +
+        " 个候选方案 · 本地估算，未证明最优</small>" +
+        (result.refined
+          ? "<small>已完成扩展搜索</small>"
+          : '<button type="button" class="secondary" data-local-more>继续优化</button>') +
+        '</div><p class="offline-note">' +
+        esc(result.note) +
+        (useInvestment && !improved[id] ? " 当前对比采用本地备选收益。" : "") +
+        (alternate && id !== "fastest"
+          ? useAlternate
+            ? " 当前对比使用最速过章的备选顺序。"
+            : " 最速过章还有更早的备选顺序。"
+          : "") +
+        "</p>",
+    );
+    const remaining =
+      day === 3
+        ? "未使用资源：" +
+          [
+            ["蓝箱", "个"],
+            ["紫箱", "个"],
+            ["屯田", "次"],
+            ...(unused.自选资源 ? [["自选资源", "万"]] : []),
+          ]
+            .map(
+              ([name, unit]) =>
+                name +
+                " " +
+                (unit === "万"
+                  ? fmt(unused[name])
+                  : Number(unused[name] ?? 0)) +
+                " " +
+                unit,
+            )
+            .join("，") +
+          "。"
+        : usage
+          ? "计划结束时未使用 " + usage
+          : "";
+    if (remaining)
+      panel
+        .querySelector(".alloc-card")
+        ?.insertAdjacentHTML(
+          "beforeend",
+          '<p class="hint">' + remaining + "</p>",
+        );
+    const book = document.createElement("details");
+    book.className = "card offline-panel local-ledger";
+    book.innerHTML =
+      "<summary>逐笔资源账本</summary><small>单位 万 · 截至 " +
+      time(day === 3 && !r.ranking ? comparisonAt : r.end) +
+      "</small>" +
+      rows([
+        ["期初库存", e.initial.stock],
+        ["生产", e.production],
+        ["任务与补给", e.income],
+        ["开箱与屯田", e.allocated],
+        ["升级消耗", e.cost],
+        ...(e.loss?.some((x) => x > 0.01) ? [["仓库溢出", e.loss]] : []),
+        ["期末库存", e.stock],
+        ["最终时产", e.finalProduction],
+      ]) +
+      "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
+      ledgerSteps(r.timeline);
+    if (!r.completeReview) panel.append(book);
+    const fallback = result.contingencyRoute;
+    if (
+      day === 2 &&
+      fallback?.timeline &&
+      Number.isFinite(fallback.chapterAt)
+    ) {
+      const forecast = document.createElement("details");
+      forecast.className = "card offline-panel local-ledger";
+      forecast.innerHTML =
+        "<summary>不计远征奖励的候补账本 · 本地估算 " +
+        time(fallback.chapterAt) +
+        " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
+        "<small>木、铁、石结余，单位万</small>" +
+        ledgerSteps(fallback.timeline);
+      panel.append(forecast);
+    }
+    const more = panel.querySelector("[data-local-more]");
+    if (more)
+      more.onclick = () => {
+        const submit = document.querySelector(
+          day === 2 ? "#c13Calculate" : "#calculate",
+        );
+        if (!submit || submit.disabled || root.dataset.state === "stale")
+          return;
+        window.localRefining = true;
+        try {
+          submit.click();
+        } finally {
+          window.localRefining = false;
+        }
+      };
+    if (day !== 4)
+      for (const el of panel.querySelectorAll("[data-economic-route]"))
+        el.onclick = (ev) => {
+          ev.stopPropagation();
+          if (root.dataset.state === "stale") return;
+          write(el.dataset.economicRoute);
+        };
+  };
+  const key =
+    selected ?? Object.keys(ids).find((k) => ids[k] === result.selectedRoute);
+  write(
+    routes[ids[key]] &&
+      !(
+        day === 2 &&
+        key === "ordinary" &&
+        routes.fastest.chapterAt >= (result.newbie ?? reference + 180 * 60000)
+      )
+      ? key
+      : day === 3 && routes.ranking
+        ? "ranking"
+        : result.partial
+          ? "ordinary"
+          : "investment",
+  );
+};
+// The existing chapter 16–17 renderer expects typed actions and a comparison balance.
+function dayFourView(result, input) {
+  const buildings = {
+    wood: "W",
+    iron: "I",
+    stone: "S",
+    mill: "F",
+    palace: "P",
+    recruit: "C",
+    warehouse: "H",
+    barracks: "B",
+  };
+  const packs = {
+    蓝箱: "blue",
+    紫箱: "purple",
+    "紫箱（2万）": "purple20",
+    金箱: "gold",
+    自选资源: "flexible",
+    屯田: "farms",
+  };
+  function action(e) {
+    const { t, amount, resource, count, unit, level } = e;
+    if (e.kind === "cost")
+      return {
+        t,
+        type: "upgrade",
+        kind: buildings[e.key.replace("2", "")],
+        index: Number(e.key.endsWith("2")),
+        level,
+        cost: amount,
+      };
+    if (
+      e.kind === "chapter" &&
+      e.title === "完成第16章" &&
+      input.chapter !== 17
+    )
+      return { t, type: "chapter17" };
+    if (e.kind === "income") {
+      const army =
+        e.title.includes("军屯") &&
+        input.events?.find((x) => x.key === "military" && x.t === t);
+      return {
+        t,
+        type: "receipt",
+        source: army?.source ?? e.title.replace(/^领取任务/, "task-"),
+        amount,
+      };
+    }
+    if (e.kind === "supply") {
+      const event = input.events?.find(
+        (x) =>
+          x.key === "fenglang" && x.t === t && e.title.startsWith(x.source),
+      );
+      if (event) return { t, type: "event", event };
+    }
+    if (e.kind === "allocation") {
+      if (e.pool === "屯田") return { t, type: "farm", count, unit, resource };
+      if (!e.pool || e.pool === "自选资源")
+        return { t, type: "flexible", amount };
+      return {
+        t,
+        type: "boxes",
+        [packs[e.pool]]: [0, 1, 2].map((i) => (i === resource ? count : 0)),
+      };
+    }
+  }
+  function convert(r) {
+    if (!r) return null;
+    const ledger = r.comparison ?? r.economy;
+    const comparison = {
+      ...ledger,
+      value: r.comparisonExact ?? r.comparisonValue,
+    };
+    for (const [pack, name] of Object.entries(packs))
+      comparison[name] = ledger.unused[pack] ?? 0;
+    comparison.warnings = [...r.timeline, ...(r.settlement ?? [])].filter(
+      (e) => e.kind === "farm-overflow",
+    );
+    // Automatic receipts after completion affect balances, not plan actions.
+    comparison.seasonalHistory = (r.settlement ?? [])
+      .map(action)
+      .filter((e) => e?.type === "flexible");
+    return {
+      chapter17: r.chapter16At,
+      finish: r.end,
+      comparison,
+      history: r.timeline.map(action).filter(Boolean),
+    };
+  }
+  const { yield: income, fastest, rest, ranking: r } = result.routes;
+  let upgradeIndex = 0;
+  // Show small boxes first within one payment. Keep the underlying ledger
+  // in withdrawal order, including the opening supply and running balances.
+  const rankEvents = r?.timeline.slice() ?? [];
+  const isBox = (e) =>
+    ["blue", "purple", "purple20", "gold"].includes(packs[e?.pool]);
+  for (let from = 0; from < rankEvents.length; from++) {
+    const farm = rankEvents[from].pool === "屯田";
+    if (!farm && !isBox(rankEvents[from])) continue;
+    let to = from + 1;
+    while (
+      (farm ? rankEvents[to]?.pool === "屯田" : isBox(rankEvents[to])) &&
+      rankEvents[to].t === rankEvents[from].t
+    )
+      to++;
+    const batch = rankEvents
+      .slice(from, to)
+      .sort((a, b) => (farm ? 0 : a.unit - b.unit) || a.resource - b.resource);
+    rankEvents.splice(from, to - from, ...batch);
+    from = to - 1;
+  }
+  const ranking = r && {
+    until: r.end,
+    gain: r.ranking.gain,
+    militaryPlan: r.choice?.byEvent,
+    stock: r.economy.stock,
+    scope: "按本地建筑与科技升级估算，不含章节和土地繁荣。",
+    remaining: { flexible: r.economy.unused["自选资源"] ?? 0 },
+    timeline: rankEvents.flatMap((e) => {
+      const { t, title } = e;
+      if (e.kind === "cost")
+        return [
+          {
+            t,
+            title: title.replace("①", "1").replace("②", "2"),
+            cost: e.amount,
+            gain: r.ranking.goals[upgradeIndex++]?.gain,
+          },
+        ];
+      if (e.kind === "allocation") {
+        if (e.pool === "屯田")
+          return [
+            {
+              t,
+              title: `屯田${e.count}次→${["木材", "铁矿", "石料"][e.resource]}`,
+            },
+          ];
+        if (isBox(e)) {
+          const pack = {
+            blue: "蓝箱（5千）",
+            purple: "紫箱（1万）",
+            purple20: "紫箱（2万）",
+            gold: "金箱（10万）",
+          }[packs[e.pool]];
+          return [
+            {
+              t,
+              title: `${pack}${e.count}个→${["木材", "铁矿", "石料"][e.resource]}`,
+            },
+          ];
+        }
+        const i = e.amount.findIndex((v) => v > 0);
+        return [{ t, title: title + " · " + e.amount[i] / 1e4 + " 万" }];
+      }
+      // The native ranking renderer inserts military receipts from the input.
+      if (e.kind === "income" && !title.includes("军屯")) {
+        return [
+          {
+            t,
+            title:
+              title +
+              " · 木／铁／石 " +
+              e.amount.map((v) => v / 1e4).join("／") +
+              " 万",
+            receipt: true,
+          },
+        ];
+      }
+      if (e.kind === "supply" && title.startsWith("初始可用")) return [];
+      if (e.kind === "supply" || e.kind === "farm-overflow")
+        return [{ t, title, receipt: true }];
+      return [];
+    }),
+  };
+  return {
+    comparisonTime: result.comparisonAt,
+    recommendation: convert(income),
+    fastestChapter: convert(fastest),
+    noNight: convert(rest),
+    ranking,
+  };
+}
