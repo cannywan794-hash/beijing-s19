@@ -61,7 +61,13 @@ window.northArmyOutdated = (result, input) => {
       input?.start < input?.day4 &&
       input?.milFarm3 > 0
     );
-  if (result.day !== 4 || result.militaryRevision >= 4) return false;
+  if (result.day !== 4 || result.militaryRevision >= 5) return false;
+  if (
+    input?.chapter === 16 &&
+    input.events?.some((e) => e.type === "flexible" && e.amount > 0)
+  )
+    return true;
+  if (result.militaryRevision === 4) return false;
   // Revision 4 refines chapter 16 openings with scarce stone.
   if (result.militaryRevision === 3) {
     const rate = input?.production ?? input?.prod;
@@ -183,6 +189,56 @@ window.localRender = (root, result, input, selected) => {
       maximumFractionDigits: 4,
     });
   const vec = (a) => a.map(fmt).join(" / ");
+  // Keep payments separate when several upgrades share a minute.
+  // Post-finish receipts are for comparison only and never enter this list.
+  function creditSchedule(timeline) {
+    const visits = [];
+    let payment;
+    let total = 0;
+    for (const e of timeline) {
+      if (e.kind !== "allocation" || payment?.t !== e.t) {
+        if (payment && e.t === payment.t && e.kind === "cost")
+          payment.task = e.title;
+        payment = null;
+      }
+      if (e.pool !== "自选资源") continue;
+      if (!payment) {
+        payment = { t: e.t, amount: [0, 0, 0] };
+        visits.push(payment);
+      }
+      for (const [i, n] of e.amount.entries()) {
+        payment.amount[i] += n;
+        total += n;
+      }
+    }
+    if (!visits.length) return;
+    const box = document.createElement("details");
+    box.className = "north-credit";
+    const summary = document.createElement("summary");
+    summary.textContent = "赛季自选兑换 · 共 " + fmt(total) + " 万";
+    box.append(summary);
+    let group, lastTime;
+    for (const { t, amount, task } of visits) {
+      if (lastTime !== t) {
+        lastTime = t;
+        const stamp = document.createElement("strong");
+        stamp.textContent = time(t);
+        group = document.createElement("ul");
+        box.append(stamp, group);
+      }
+      const row = document.createElement("li");
+      const action = document.createElement("span");
+      action.textContent = task ? task.replace("升至", " ") + "前" : "转入库存";
+      const value = document.createElement("b");
+      value.textContent = amount
+        .map((n, i) => n && "木铁石"[i] + fmt(n) + "万")
+        .filter(Boolean)
+        .join("、");
+      row.append(action, value);
+      group.append(row);
+    }
+    return box;
+  }
   const rows = (list) =>
     "<table><thead><tr><th>项目</th><th>木材</th><th>铁矿</th><th>石料</th></tr></thead><tbody>" +
     list
@@ -1277,7 +1333,10 @@ window.localRender = (root, result, input, selected) => {
                   e.count &&
                   e.t >= input.start &&
                   e.t <= comparisonAt &&
-                  r.choice?.byEvent?.[e.id],
+                  (r.choice?.byEvent?.[e.id] ||
+                    (e.amount &&
+                      e.unit &&
+                      !["auto", "exclude"].includes(e.mode))),
               )
               .sort((a, b) => a.t - b.t);
       if (events.length) {
@@ -1299,10 +1358,16 @@ window.localRender = (root, result, input, selected) => {
           } else {
             label.textContent =
               (settlement ? "仅结算" : "军屯") + " · " + time(event.t);
-            value.textContent = r.choice.byEvent[event.id]
-              .map((n, i) => n && ["木材", "铁矿", "石料"][i] + " × " + n)
-              .filter(Boolean)
-              .join("、");
+            const counts =
+              r.choice?.byEvent?.[event.id] ??
+              event.amount.map((n) => n / event.unit);
+            counts.forEach((n, i) => {
+              if (!n) return;
+              if (value.childNodes.length) value.append("、");
+              const part = document.createElement("span");
+              part.textContent = ["木材", "铁矿", "石料"][i] + " × " + n;
+              value.append(part);
+            });
             if (settlement) {
               label.className = "settlement";
               value.className = "settlement";
@@ -1311,6 +1376,15 @@ window.localRender = (root, result, input, selected) => {
           list.append(label, value);
         }
         (hero.querySelector(".time-cards") ?? picker).after(list);
+      }
+      if (fourth) {
+        const schedule = creditSchedule(r.timeline);
+        if (schedule)
+          (
+            hero.querySelector(".north-harvest") ??
+            hero.querySelector(".time-cards") ??
+            picker
+          ).after(schedule);
       }
     }
     const tip = hero?.querySelector("[data-manual-tip]");

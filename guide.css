@@ -97,6 +97,41 @@
   color: var(--muted, var(--ink-2));
   font-weight: 400;
 }
+.north-harvest dd span {
+  display: inline-block;
+  white-space: nowrap;
+  word-spacing: -0.14em;
+}
+.north-credit {
+  font-size: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.north-credit summary {
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--verd);
+  font-weight: 650;
+}
+.north-credit strong {
+  color: var(--cinnabar);
+}
+.north-credit ul {
+  list-style: none;
+  margin: 5px 0 12px;
+  padding: 0;
+}
+.north-credit li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 6px;
+  line-height: 1.9;
+}
+.north-credit b {
+  margin-left: auto;
+  color: var(--verd);
+}
 :root:root[data-theme="light"] {
   --page: #f6f5f1;
   --board: #f6f5f1;
