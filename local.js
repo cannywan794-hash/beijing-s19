@@ -662,7 +662,7 @@ window.localRender = (root, result, input, selected) => {
     return `<article class="card result-hero">
       <div class="card-head"><h2>模拟结果</h2></div>
       ${alert}
-      <section class="goal-block economic-comparison">${summary}${tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : ""}</section>
+      <section class="goal-block economic-comparison">${summary}${result.manualComparison ? ui.manual("chapter13", result.manualComparison, key, input) : ""}${tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : ""}</section>
       <div class="time-cards">
         <div class="time-card"><span>第13章</span><strong>${dateLabel(r.chapterAt)}</strong><small data-result-date>${ui.date(r.chapterAt).split(" ")[0]}</small></div>
         <div class="time-card"><span>第二石工所</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) + "达成" : "保持当前等级"}</small></div>
@@ -752,9 +752,9 @@ window.localRender = (root, result, input, selected) => {
           }
         : {}),
     });
-    if (day === 3 && result.manualComparison)
+    if (result.manualComparison)
       comparison += ui.manual(
-        "chapter1415",
+        day === 1 ? "chapter1112" : "chapter1415",
         result.manualComparison,
         key,
         input,
@@ -897,12 +897,15 @@ window.localRender = (root, result, input, selected) => {
                     "使用" + (e.t < reference ? "第三天" : "第四天") + "军屯";
                 const land = title.match(/^(第1[45]章)外城新增(.+)$/);
                 if (land) {
-                  const plots = [
-                    ...land[2].matchAll(/(\d+)块?(木|铁|石)/g),
-                  ].map(
-                    ([, n, k]) =>
+                  const plots = [];
+                  const pattern = /(\d+)块?(木|铁|石)/g;
+                  let match;
+                  while ((match = pattern.exec(land[2]))) {
+                    const [, n, k] = match;
+                    plots.push(
                       ({ 木: "木材", 铁: "铁矿", 石: "石料" })[k] + n + "块",
-                  );
+                    );
+                  }
                   if (plots.length)
                     title =
                       land[1] +
@@ -1001,6 +1004,20 @@ window.localRender = (root, result, input, selected) => {
           })
         : common(r, key);
     const hero = panel.querySelector(".result-hero");
+    const picker = hero?.querySelector(".route-actions");
+    if (picker) {
+      picker.setAttribute("role", "group");
+      picker.setAttribute("aria-label", "查看规划路线");
+      picker.classList.toggle("four-routes", picker.children.length === 4);
+    }
+    const tip = hero?.querySelector("[data-manual-tip]");
+    if (tip) {
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent =
+        "按当前升级策略和作息试算，未改动你的设置。修改后重新规划可能选出其他升级顺序。";
+      tip.append(hint);
+    }
     if (improved?.[id]) {
       const gain = Math.round(
         (improved[id].comparisonExact ?? improved[id].comparisonValue) -
@@ -1411,6 +1428,9 @@ function dayFourView(result, input) {
   };
   return {
     comparisonTime: result.comparisonAt,
+    manualComparison: result.useInvestment
+      ? undefined
+      : result.manualComparison,
     recommendation: convert(income),
     fastestChapter: convert(fastest),
     noNight: convert(rest),

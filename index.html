@@ -202,6 +202,8 @@ main {
   justify-content: center;
   gap: 0.85em;
   align-items: center;
+  margin: 4vh auto 7vh;
+  font-size: 20px;
   margin: clamp(20px, 4vh, 54px) auto clamp(34px, 7vh, 84px);
   font-size: clamp(18px, min(2.1vw, 3.65vh), 42px);
   text-shadow: 0 2px 6px #160807;
@@ -251,6 +253,7 @@ main {
     #c48036 77%,
     #ffe497
   );
+  font-size: 21px;
   font-size: clamp(21px, min(2.32vw, 4.1vh), 48px);
   font-weight: bold;
   letter-spacing: 0.2em;
@@ -304,6 +307,7 @@ main {
   width: 100%;
   max-width: 570px;
   position: relative;
+  padding: 16px;
   padding: clamp(16px, 2vw, 36px);
   border: 1px solid #c18a4880;
   outline: 1px solid #bd853933;
@@ -324,6 +328,7 @@ main {
 }
 #guide h1 {
   margin: 10px 0 20px;
+  font-size: 22px;
   font-size: clamp(22px, 2.15vw, 36px);
   letter-spacing: 0.065em;
 }
@@ -352,6 +357,7 @@ main {
 #guide nav span {
   padding-left: 6%;
   border-left: 1px solid #d4994c70;
+  font-size: 18px;
   font-size: clamp(18px, 1.45vw, 24px);
   font-weight: bold;
 }
@@ -420,6 +426,7 @@ main {
     font-size: clamp(18px, 3svh, 28px);
   }
   .enter {
+    width: 90%;
     width: min(90%, 430px);
     font-size: clamp(20px, min(6.4vw, 3.3svh), 32px);
   }
@@ -701,11 +708,6 @@ dialog.north-share {
       decoding="async"
       onload="document.documentElement.classList.add('art-ready')"
     />
-  <script>(()=>{function o(t,e,n){t[e]||Object.defineProperty(t,e,{configurable:!0,writable:!0,value:n})}if(o(Array.prototype,"at",function(t){const e=Math.trunc(t)||0;return this[e<0?this.length+e:e]}),o(Array.prototype,"findLast",function(t,e){for(let n=this.length-1;n>=0;n--)if(t.call(e,this[n],n,this))return this[n]}),o(Object,"hasOwn",(t,e)=>Object.prototype.hasOwnProperty.call(t,e)),typeof document>"u")return;if(typeof window.matchMedia=="function"){const t=window.matchMedia("all");if(!t.addEventListener&&t.addListener){const e=window.matchMedia.bind(window);window.matchMedia=n=>{const a=e(n);return o(a,"addEventListener",(i,d,c)=>{var l,u;i!=="change"||(l=c==null?void 0:c.signal)!=null&&l.aborted||(a.addListener(d),(u=c==null?void 0:c.signal)==null||u.addEventListener("abort",()=>a.removeListener(d),{once:!0}))}),o(a,"removeEventListener",(i,d)=>{i==="change"&&a.removeListener(d)}),a}}}function s(t){return!t||typeof t!="object"?t:Array.isArray(t)?t.map(s):Object.fromEntries(Object.entries(t).map(([e,n])=>[e,s(n)]))}o(window,"structuredClone",s),window.crypto&&crypto.getRandomValues&&o(crypto,"randomUUID",()=>{const t=crypto.getRandomValues(new Uint8Array(16));return t[6]=t[6]&15|64,t[8]=t[8]&63|128,Array.from(t,(e,n)=>([4,6,8,10].includes(n)?"-":"")+e.toString(16).padStart(2,"0")).join("")}),o(Element.prototype,"replaceChildren",function(...t){this.textContent="",this.append(...t)});const r=document.createElement("dialog");if(!r.showModal){const t=Object.getPrototypeOf(r);document.documentElement.classList.add("basic-dialog"),o(t,"showModal",function(){this.setAttribute("open","");const e=this.querySelector("button");e&&e.focus()}),o(t,"close",function(){this.removeAttribute("open"),this.dispatchEvent(new Event("close"))}),document.addEventListener("submit",e=>{if(e.target.getAttribute("method")!=="dialog")return;e.preventDefault();const n=e.target.closest("dialog");n&&n.close()})}})(),(()=>{const o="https://cannywan794-hash.github.io/beijing-s19/",s=new URL(".",document.currentScript&&document.currentScript.src||document.baseURI),r=document.createElement("dialog");r.className="north-share",r.setAttribute("aria-labelledby","shareTitle"),r.innerHTML=`<form method="dialog"><strong id="shareTitle">分享开荒指引</strong><button aria-label="关闭">×</button></form>
- <a href="${s}assets/share.png" download="2A北境-S19开荒指引.png"><img data-src="${s}assets/share.png" alt="2A北境 S19 开荒指引，扫码打开首页" loading="lazy">保存分享图</a>
- <p>也可长按图片保存。扫码进入首页，进度保存在各自设备。</p>
- <input readonly aria-label="分享链接" value="${o}">
- <div><button type="button" data-copy>复制链接</button><button type="button" data-system>系统分享</button></div>
- <span role="status"></span>`,document.body.append(r);const t=r.querySelector("[role=status]"),e=r.querySelector("input");document.addEventListener("click",a=>{if(a.target.closest("[data-share]")){t.textContent="";const i=r.querySelector("img");i.hasAttribute("src")||(i.src=i.dataset.src),r.showModal(),r.scrollTop=0}}),r.querySelector("[data-copy]").onclick=async()=>{try{await navigator.clipboard.writeText(o),t.textContent="已复制首页链接"}catch{e.focus(),e.select(),t.textContent="已选中链接，请长按或用快捷键复制"}};const n=r.querySelector("[data-system]");n.hidden=!navigator.share,n.onclick=async()=>{try{await navigator.share({title:"2A北境 · S19 开荒指引",url:o})}catch(a){a.name!=="AbortError"&&(t.textContent="请复制链接或保存分享图")}},r.addEventListener("click",a=>{a.target===r&&!r.matches(":hover")&&r.close()})})();
+  <script>(()=>{function s(t,e,o){t[e]||Object.defineProperty(t,e,{configurable:!0,writable:!0,value:o})}if(s(Array.prototype,"at",function(t){const e=Math.trunc(t)||0;return this[e<0?this.length+e:e]}),s(Array.prototype,"findLast",function(t,e){for(let o=this.length-1;o>=0;o--)if(t.call(e,this[o],o,this))return this[o]}),s(Object,"hasOwn",(t,e)=>Object.prototype.hasOwnProperty.call(t,e)),typeof document>"u")return;if(s(window,"globalThis",window),typeof window.matchMedia=="function"){const t=window.matchMedia("all");if(!t.addEventListener&&t.addListener){const e=window.matchMedia.bind(window);window.matchMedia=o=>{const n=e(o);return s(n,"addEventListener",(r,a,c)=>{var l,u;r!=="change"||(l=c==null?void 0:c.signal)!=null&&l.aborted||(n.addListener(a),(u=c==null?void 0:c.signal)==null||u.addEventListener("abort",()=>n.removeListener(a),{once:!0}))}),s(n,"removeEventListener",(r,a)=>{r==="change"&&n.removeListener(a)}),n}}}function d(t){return!t||typeof t!="object"?t:Array.isArray(t)?t.map(d):Object.fromEntries(Object.entries(t).map(([e,o])=>[e,d(o)]))}if(s(window,"structuredClone",d),window.crypto&&crypto.getRandomValues&&s(crypto,"randomUUID",()=>{const t=crypto.getRandomValues(new Uint8Array(16));return t[6]=t[6]&15|64,t[8]=t[8]&63|128,Array.from(t,(e,o)=>([4,6,8,10].includes(o)?"-":"")+e.toString(16).padStart(2,"0")).join("")}),s(Element.prototype,"replaceChildren",function(...t){this.textContent="",this.append(...t)}),window.ResizeObserver||(window.ResizeObserver=class{constructor(t){this.update=()=>t()}observe(){window.addEventListener("resize",this.update),this.update()}disconnect(){window.removeEventListener("resize",this.update)}}),!HTMLElement.prototype.showPopover){const t="data-north-open";window.northPopoverSelector="["+t+"]",document.documentElement.classList.add("basic-popover");let e=null;s(HTMLElement.prototype,"showPopover",function(){e!==this&&(e==null||e.hidePopover(),e=this,this.setAttribute(t,""),this.dispatchEvent(new Event("toggle")))}),s(HTMLElement.prototype,"hidePopover",function(){e===this&&(e=null,this.removeAttribute(t),this.dispatchEvent(new Event("toggle")))}),document.addEventListener("pointerdown",o=>{if(!e||e.contains(o.target))return;const n=o.target.closest("[aria-controls]");n&&n.getAttribute("aria-controls")===e.id||e.hidePopover()}),document.addEventListener("keydown",o=>{o.key!=="Escape"||!e||(e.hidePopover(),o.preventDefault(),o.stopPropagation())},!0)}const i=document.createElement("dialog");if(!i.showModal){const t=Object.getPrototypeOf(i);document.documentElement.classList.add("basic-dialog");const e=[];"open"in i||Object.defineProperty(t,"open",{configurable:!0,get(){return this.hasAttribute("open")},set(n){this.toggleAttribute("open",!!n)}}),s(t,"showModal",function(){if(this.hasAttribute("open"))return;this.returnValue="",e.push({dialog:this,origin:document.activeElement}),this.setAttribute("open","");const n=this.querySelector("button");n&&n.focus()}),s(t,"close",function(n=""){var r;if(!this.hasAttribute("open"))return;this.returnValue=n,this.removeAttribute("open");const a=e.findIndex(c=>c.dialog===this);if(a>=0){const[c]=e.splice(a,1);a===e.length&&((r=c.origin)!=null&&r.isConnected)&&c.origin.focus({preventScroll:!0})}this.dispatchEvent(new Event("close"))}),document.addEventListener("keydown",n=>{var r;const a=(r=e.at(-1))==null?void 0:r.dialog;!a||n.key!=="Escape"||(n.preventDefault(),n.stopPropagation(),a.dispatchEvent(new Event("cancel",{cancelable:!0}))&&a.close())},!0);let o;document.addEventListener("click",n=>{const r=n.target.closest('dialog form[method="dialog"] button');!r||r.type!=="submit"||(o=r,setTimeout(()=>{o=null},0))},!0),document.addEventListener("submit",n=>{if(n.target.getAttribute("method")!=="dialog")return;n.preventDefault();const r=n.target.closest("dialog"),a="submitter"in n?n.submitter:o;o=null,r&&r.close((a==null?void 0:a.form)===n.target?a.value:"")})}})(),(()=>{const s="https://cannywan794-hash.github.io/beijing-s19/",d=new URL(".",document.currentScript&&document.currentScript.src||document.baseURI),i=document.createElement("dialog");i.className="north-share",i.setAttribute("aria-labelledby","shareTitle"),i.innerHTML='<form method="dialog"><strong id="shareTitle">分享开荒指引</strong><button aria-label="关闭">×</button></form>\n <a href="'.concat(d,'assets/share.png" download="2A北境-S19开荒指引.png"><img data-src="').concat(d,'assets/share.png" alt="2A北境 S19 开荒指引，扫码打开首页" loading="lazy">保存分享图</a>\n <p>也可长按图片保存。扫码进入首页，进度保存在各自设备。</p>\n <input readonly aria-label="分享链接" value="').concat(s,'">\n <div><button type="button" data-copy>复制链接</button><button type="button" data-system>系统分享</button></div>\n <span role="status"></span>'),document.body.append(i);const t=i.querySelector("[role=status]"),e=i.querySelector("input");document.addEventListener("click",n=>{if(n.target.closest("[data-share]")){t.textContent="";const r=i.querySelector("img");r.hasAttribute("src")||(r.src=r.dataset.src),i.showModal(),i.scrollTop=0}}),i.querySelector("[data-copy]").onclick=async()=>{try{await navigator.clipboard.writeText(s),t.textContent="已复制首页链接"}catch{e.focus(),e.select(),t.textContent="已选中链接，请长按或用快捷键复制"}};const o=i.querySelector("[data-system]");o.hidden=!navigator.share,o.onclick=async()=>{try{await navigator.share({title:"2A北境 · S19 开荒指引",url:s})}catch(n){n.name!=="AbortError"&&(t.textContent="请复制链接或保存分享图")}},i.addEventListener("click",n=>{n.target===i&&!i.matches(":hover")&&i.close()})})();
 </script></body>
 </html>

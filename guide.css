@@ -144,6 +144,18 @@ body:before,
   margin: 0;
   color: #433b2d;
 }
+.north-storage-blocked #sessionWarning {
+  display: none !important;
+}
+.north-temporary {
+  display: block;
+  margin-top: 10px;
+  padding: 6px 10px;
+  background: #fff4de;
+  color: #893824;
+  font: 600 14px/1.5 system-ui, sans-serif;
+  border-left: 3px solid #ac5435;
+}
 .north-progress,
 .north-strip,
 .north-foot,
@@ -745,5 +757,57 @@ body:before,
   .north-result #toolMount summary,
   .north-result #toolMount .timeline {
     scroll-margin-top: 60px;
+  }
+}
+
+.basic-popover #workspaceShell [popover]:not([data-north-open]) {
+  display: none !important;
+}
+.basic-popover #workspaceShell [popover][data-north-open] {
+  display: block !important;
+  z-index: 180;
+  max-height: 50vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Keep the picker in the same place when the ranking view replaces the summary. */
+#workspaceShell .tool-content .result-hero .route-actions.four-routes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 850px) {
+  #workspaceShell .tool-content .result-hero .route-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  #workspaceShell .tool-content .result-hero .route-actions:before {
+    content: none;
+  }
+  #workspaceShell .tool-content .result-hero .route-actions button {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 1px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--hair-strong);
+  }
+  #workspaceShell .tool-content .result-hero .route-actions button[aria-pressed=true] {
+    border-color: var(--verd);
+    background: var(--verd-soft);
+    color: var(--verd);
+    box-shadow: inset 0 -2px var(--verd);
+  }
+}
+@media (max-width: 359px) {
+  #workspaceShell .tool-content .result-hero .route-actions.four-routes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

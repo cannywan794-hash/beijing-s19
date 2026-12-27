@@ -123,7 +123,7 @@
         stages[next][1] +
         "　›</a>"
       : '<a class="north-next" href="./#guide">返回阶段选择　›</a>';
-    make(
+    const banner = make(
       "header",
       "north-banner",
       "<div>三国 · 谋定天下　 —　 S19 决水下邳</div><h1>" +
@@ -134,6 +134,24 @@
         detail +
         "</p>",
     );
+    const warnStorage = () => {
+      if (banner.querySelector(".north-temporary")) return;
+      const warning = document.createElement("strong");
+      warning.className = "north-temporary";
+      warning.setAttribute("role", "status");
+      warning.textContent =
+        "浏览器无法保存进度。仍可计算，离开前请截图保存结果。";
+      banner.append(warning);
+    };
+    let blocked = false;
+    try {
+      localStorage.getItem("sanmou:web:tool:v1");
+    } catch {
+      blocked = true;
+      warnStorage();
+    }
+    // Saving a rescue copy uses the same storage that the browser blocked.
+    document.documentElement.classList.toggle("north-storage-blocked", blocked);
     const stack = mount.querySelector(".calc-grid > .stack:first-child");
     if (!stack || !id.startsWith("chapter")) {
       if (next) make("div", "north-transition", nextLink, true);
@@ -208,7 +226,7 @@
       );
     // The original form keeps a hidden timeline template before the live plan.
     const planPanel = () => output.querySelector(".local-native") || output;
-    const timeline = () => planPanel().querySelector(".timeline");
+    const timeline = () => planPanel().querySelector(".timeline, details[data-rank-timeline]");
     const ledger = () => planPanel().querySelector("details.local-ledger");
     function syncJumps() {
       shortcuts.hidden = all || current !== "规划结果";
@@ -224,12 +242,13 @@
       const book = button.hasAttribute("data-book");
       const target = book ? ledger() : timeline();
       if (!target) return;
-      if (book) target.open = true;
-      const heading = book
+      const collapsible = target.tagName === "DETAILS";
+      if (collapsible) target.open = true;
+      const heading = collapsible
         ? target.querySelector("summary")
         : target.closest("article")?.querySelector("h2");
       const destination = heading || target;
-      if (!book) destination.tabIndex = -1;
+      if (!collapsible) destination.tabIndex = -1;
       destination.focus({ preventScroll: true });
       destination.scrollIntoView({ block: "start", behavior: "instant" });
     };
@@ -239,7 +258,9 @@
           key,
           JSON.stringify({ at: current, previousStep, done: [...finished] }),
         );
-      } catch {}
+      } catch {
+        warnStorage();
+      }
     };
     function updateActions() {
       const stale = renderedState === "stale";
