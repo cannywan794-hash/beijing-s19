@@ -723,6 +723,181 @@ body:before,
 .north-jumps {
   display: none;
 }
+.north-sim-jumps {
+  display: none;
+}
+.upgrades .north-retry {
+  display: block;
+  min-height: 44px;
+  margin: 12px auto 0;
+}
+@media (max-width: 480px) {
+  .upgrades .up-range {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 5px;
+  }
+  .upgrades .up-range label {
+    gap: 3px;
+  }
+  .upgrades .up-range select {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 4px;
+  }
+  .upgrades .up-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .upgrades .up-summary div {
+    padding: 6px;
+  }
+  .upgrades .up-levels,
+  .upgrades .up-levels tbody {
+    display: block;
+  }
+  .upgrades .up-levels thead {
+    position: absolute;
+    clip: rect(0 0 0 0);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .upgrades .up-levels tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 6px;
+    border-bottom: 1px solid var(--hair);
+    padding: 9px 0;
+  }
+  .upgrades .up-levels tbody th,
+  .upgrades .up-levels tbody td.num {
+    padding: 0 4px;
+    text-align: center;
+    border: none;
+    font-size: 14px;
+  }
+  .upgrades .up-levels tbody td:nth-child(-n+4) {
+    grid-row: 2;
+  }
+  .upgrades .up-levels tbody th::after {
+    content: " 级";
+  }
+  .upgrades .up-levels tbody th {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .upgrades .up-levels tbody th small {
+    order: 1;
+  }
+  .upgrades .up-levels tbody td::before {
+    display: block;
+    font: 12px/1.5 system-ui, sans-serif;
+    color: var(--muted);
+  }
+  .upgrades .up-levels tbody td:nth-child(2)::before { content: "木材"; }
+  .upgrades .up-levels tbody td:nth-child(3)::before { content: "铁矿"; }
+  .upgrades .up-levels tbody td:nth-child(4)::before { content: "石料"; }
+  .upgrades .up-levels tbody td:nth-child(5)::before { content: "繁荣"; }
+  .upgrades .up-levels tbody td:last-child::before { content: "每点成本"; }
+}
+.north-coordinate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.north-coordinate #l9Center {
+  min-width: 0;
+  height: 44px;
+  font-size: 16px;
+}
+.north-coordinate .secondary {
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+@media (max-width: 900px) {
+  .opening-simulator .north-sim-jumps {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1.5fr 1fr;
+    border-top: 1px solid var(--hair);
+    background: var(--surface-2);
+  }
+  .opening-simulator .north-sim-jumps button {
+    color: var(--verd);
+    font: 600 14px/1.3 system-ui, sans-serif;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+  }
+  .opening-simulator .north-sim-jumps button:active {
+    background: var(--verd-soft);
+  }
+  .opening-simulator .north-sim-jumps button + button {
+    border-left: 1px solid var(--hair);
+  }
+  .opening-simulator .history-transfer button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+@media (max-height: 470px) and (max-width: 900px) {
+  .opening-simulator .sim-console {
+    position: static;
+  }
+}
+@media (max-width: 540px) {
+  .opening-simulator dialog {
+    max-width: calc(100% - 16px);
+  }
+  .opening-simulator .hero-edit-table table {
+    table-layout: fixed;
+    min-width: 0;
+  }
+  .opening-simulator .hero-edit-table thead th:first-child {
+    width: 40px;
+  }
+  .opening-simulator .hero-edit-table thead th:nth-child(2) {
+    width: 20%;
+  }
+  .opening-simulator .hero-edit-table thead th:last-child {
+    width: 23%;
+  }
+  .opening-simulator .hero-edit-table td {
+    padding: 4px 2px;
+  }
+  .opening-simulator .hero-edit-table input[type=number] {
+    min-width: 0;
+    height: 40px;
+    padding: 4px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 374px) {
+  .opening-simulator .sim-toolbar {
+    justify-content: space-between;
+  }
+  .opening-simulator .sim-toolbar #help-open {
+    display: none;
+  }
+  .opening-simulator .clock-inputs select {
+    width: 64px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .opening-simulator .time-steps {
+    gap: 2px;
+  }
+  .opening-simulator .time-steps .btn-rail {
+    padding: 0;
+    font-size: 11px;
+  }
+}
 @media (max-width: 850px) {
   .north-result .north-jumps:not([hidden]) {
     display: flex;

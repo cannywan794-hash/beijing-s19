@@ -1,7 +1,7 @@
 (() => {
   const url = "https://cannywan794-hash.github.io/beijing-s19/";
   const root = new URL(
-    ".",
+    (document.currentScript && document.currentScript.dataset.siteRoot) || ".",
     (document.currentScript && document.currentScript.src) || document.baseURI,
   );
   const panel = document.createElement("dialog");

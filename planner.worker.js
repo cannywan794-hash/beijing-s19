@@ -23,6 +23,15 @@ const setImmediate = fn=>setTimeout(fn,0);
   );
   if (typeof document === "undefined") return;
   define(window, "globalThis", window);
+  if (window.Blob && window.FileReader)
+    define(Blob.prototype, "text", function() {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(this);
+      });
+    });
   if (typeof window.matchMedia === "function") {
     const media = window.matchMedia("all");
     if (!media.addEventListener && media.addListener) {

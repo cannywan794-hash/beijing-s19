@@ -1,4 +1,49 @@
 "use strict";
+// Keep one in-flight or decoded copy per asset. A failed dynamic import
+// can stay rejected in the browser's module cache until the URL changes.
+(() => {
+  const cached = new Map();
+  const attempts = new Map();
+  window.northAsset = (name, decode = (data) => data) => {
+    if (cached.has(name)) return cached.get(name);
+    const url = new URL("./assets/" + name, document.baseURI);
+    const attempt = attempts.get(name) || 0;
+    if (attempt) url.searchParams.set("retry", attempt);
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error("下载超时")), 15000);
+    });
+    const data = Promise.race([import(url.href), timeout])
+      .then((module) => decode(module.default))
+      .catch(() => {
+        cached.delete(name);
+        attempts.set(name, attempt + 1);
+        throw Error("地图加载失败，请检查网络后再点「开始查询」。");
+      })
+      .finally(() => clearTimeout(timer));
+    cached.set(name, data);
+    return data;
+  };
+
+  window.northUpgradeTable = (status, ready) => {
+    const read = () => {
+      status.textContent = "正在读取数据…";
+      window.northAsset("seasons-1DH91kQv.js").then(ready, () => {
+        if (!status.isConnected) return;
+        status.textContent = "升级数据加载失败，请检查网络。";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "secondary north-retry";
+        retry.textContent = "重新加载升级数据";
+        retry.onclick = read;
+        status.append(retry);
+      });
+    };
+    status.setAttribute("role", "status");
+    read();
+  };
+})();
+
 // Keep a direct chapter link in sync with subsequent in-page navigation.
 window.localShowTool = (id, session) => {
   window.northGuide?.(id, session);

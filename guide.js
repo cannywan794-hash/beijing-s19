@@ -4,8 +4,8 @@
   const stages = {
     "opening-simulator": [
       "落地推演",
-      "第 1—10 章",
-      "选择当前章节，配置队伍后逐次推演打地。",
+      "第 1—13 章",
+      "先设初始状态，再填出战组合，点土地推演。",
       "chapter1112",
     ],
     chapter1112: [
@@ -78,8 +78,13 @@
     '<a href="./fenglang/">封狼居胥图鉴<small>历史资料　›</small></a>';
   document.body.append(tools);
   byId("northTools").onclick = () => tools.showModal();
-  byId("northHelp").onclick = () =>
-    document.querySelector(".offline-help")?.showModal();
+  byId("northHelp").onclick = () => {
+    const simulatorHelp = document.querySelector(
+      ".opening-simulator #help-open",
+    );
+    if (simulatorHelp) simulatorHelp.click();
+    else document.querySelector(".offline-help")?.showModal();
+  };
   byId("northSessions").onclick = () => {
     if (document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
@@ -152,6 +157,68 @@
     }
     // Saving a rescue copy uses the same storage that the browser blocked.
     document.documentElement.classList.toggle("north-storage-blocked", blocked);
+    if (id === "land9") {
+      // Most numeric phone keyboards have no separator. Keep the single
+      // field so pasted game coordinates (including a city name) still work.
+      const field = byId("l9Center");
+      const row = document.createElement("div");
+      row.className = "north-coordinate";
+      field.before(row);
+      const comma = document.createElement("button");
+      comma.type = "button";
+      comma.className = "secondary";
+      comma.textContent = "插入逗号";
+      comma.onpointerdown = (event) => event.preventDefault();
+      comma.onclick = () => {
+        field.focus();
+        const separator = field.value.search(/[,，.。]/);
+        if (separator >= 0) {
+          field.setSelectionRange(separator + 1, separator + 1);
+        } else if (field.value.length) {
+          const at = field.selectionStart || field.value.length;
+          field.setRangeText(",", at, at, "end");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+      row.append(field, comma);
+    }
+    if (id === "opening-simulator") {
+      const desk = mount.querySelector(".sim-console");
+      const jumps = document.createElement("nav");
+      jumps.className = "north-sim-jumps";
+      jumps.setAttribute("aria-label", "推演快捷导航");
+      for (const [text, selector] of [
+        ["内城", ".sim-lands"],
+        ["外城", ".outer-panel"],
+        ["队伍", ".sim-teams"],
+        ["事件记录", ".sim-log"],
+        ["备份", ".history-transfer"],
+      ]) {
+        const target = mount.querySelector(selector);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.onclick = () => {
+          target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+          // The console grows when a second row of teams or the history
+          // inspection bar appears. Measure it at the time of the jump.
+          const style = getComputedStyle(desk);
+          const offset =
+            style.position === "sticky"
+              ? desk.offsetHeight + (parseFloat(style.top) || 0)
+              : 0;
+          window.scrollTo({
+            top:
+              window.scrollY + target.getBoundingClientRect().top - offset - 8,
+            behavior: "instant",
+          });
+        };
+        jumps.append(button);
+      }
+      desk.append(jumps);
+      nodes.push(jumps);
+    }
     const stack = mount.querySelector(".calc-grid > .stack:first-child");
     if (!stack || !id.startsWith("chapter")) {
       if (next) make("div", "north-transition", nextLink, true);
@@ -226,7 +293,8 @@
       );
     // The original form keeps a hidden timeline template before the live plan.
     const planPanel = () => output.querySelector(".local-native") || output;
-    const timeline = () => planPanel().querySelector(".timeline, details[data-rank-timeline]");
+    const timeline = () =>
+      planPanel().querySelector(".timeline, details[data-rank-timeline]");
     const ledger = () => planPanel().querySelector("details.local-ledger");
     function syncJumps() {
       shortcuts.hidden = all || current !== "规划结果";
@@ -348,8 +416,7 @@
           : "展开表单";
       prev.textContent =
         result && stale ? "返回修改" : i === 0 ? "切换阶段" : "上一步";
-      forward.textContent =
-        i === labels.length - 1 ? "开始规划" : "下一步　→";
+      forward.textContent = i === labels.length - 1 ? "开始规划" : "下一步　→";
       forward.disabled = submit.disabled;
       forward.hidden = result;
       foot.querySelector("a").hidden = !result || stale;
@@ -477,7 +544,8 @@
             '[aria-describedby~="' + issue.id + '"]',
           );
           if (refs.length !== 1 || refs[0] !== field) continue;
-          const ids = field.getAttribute("aria-describedby")
+          const ids = field
+            .getAttribute("aria-describedby")
             .split(/\s+/)
             .filter((id) => id !== issue.id);
           if (ids.length) field.setAttribute("aria-describedby", ids.join(" "));
@@ -523,7 +591,9 @@
     );
     mount.querySelector("#cancel,#cancelPlan,#c13Cancel")?.addEventListener(
       "click",
-      () => { waiting = false; },
+      () => {
+        waiting = false;
+      },
       { capture: true, signal },
     );
     const sync = () => {
