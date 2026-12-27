@@ -49,7 +49,7 @@
 window.northArmyOutdated = (result, input) => {
   if (result.day === 2)
     return (
-      !result.timedRevision &&
+      (result.timedRevision ?? 0) < 2 &&
       input?.career === "advisor" &&
       input.seasonalEvents?.length === 2
     );
@@ -148,12 +148,14 @@ window.localPanel = (footer) => {
   return { open: openRules, openRules, decorateTool: () => () => {} };
 };
 window.localRender = (root, result, input, selected) => {
-  const { day, comparisonAt, candidates, limit } = result;
+  const { day, candidates, limit } = result;
   const alternate =
-    (day === 4 || day === 3) &&
+    (day === 4 || day === 3 || day === 2) &&
     result.alternative?.timeline &&
     result.alternative;
   const useAlternate = alternate && result.useAlternate;
+  const quick = day === 2 && useAlternate && result.quickComparison;
+  const comparisonAt = quick?.at ?? result.comparisonAt;
   const improved = (day === 4 || day === 3) && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
   const armyOption = day === 3 && result.rankingAlternative;
@@ -162,6 +164,10 @@ window.localRender = (root, result, input, selected) => {
     ...(useAlternate ? { fastest: alternate } : {}),
     ...(useInvestment ? improved : {}),
   };
+  if (quick)
+    for (const id of ["yield", "rest"]) {
+      if (quick[id]) routes[id] = { ...routes[id], ...quick[id] };
+    }
   const esc = (v) =>
     String(v).replace(
       /[&<>"']/g,
@@ -714,14 +720,16 @@ window.localRender = (root, result, input, selected) => {
     const grain = events.find(
       (e) => e.title === "五谷丰登" && e.t >= reference,
     );
-    const grainLabel =
-      input.career !== "store"
-        ? "不适用"
-        : grain
-          ? ui.date(grain.t).split(" ")[1] + "开"
-          : input.grain3 === "used"
-            ? "已使用"
-            : "未使用";
+    const full = events.find((e) => e.key === "stone" && e.level === 10);
+    const grainLabel = grain
+      ? ui.date(grain.t).split(" ")[1] + "开"
+      : input.grain3 === "used"
+        ? "已使用"
+        : "未使用";
+    const thirdCard =
+      input.career === "store"
+        ? `<span>第三天五谷</span><strong>${grainLabel}</strong>`
+        : `<span>石工所满级</span><strong>${full ? dateLabel(full.t) : "已满级"}</strong>${full ? "<small data-result-date>" + ui.date(full.t).split(" ")[0] + "</small>" : ""}`;
     const novice = result.newbie ?? reference + 180 * 60000;
     const canRush =
       Number.isFinite(routes.fastest?.chapterAt) &&
@@ -760,7 +768,7 @@ window.localRender = (root, result, input, selected) => {
               ui.date(novice) +
               "）过章的方案。",
       );
-    if (result.contingency !== undefined)
+    if (result.contingency !== undefined && !quick)
       tips.push(
         "不计远征/封狼居胥奖励的候补（不限操作时段）：" +
           (Number.isFinite(result.contingency)
@@ -951,8 +959,8 @@ window.localRender = (root, result, input, selected) => {
       <section class="goal-block economic-comparison">${summary}${result.manualComparison ? ui.manual("chapter13", result.manualComparison, key, input) : ""}${tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : ""}</section>
       <div class="time-cards">
         <div class="time-card"><span>第13章</span><strong>${dateLabel(r.chapterAt)}</strong><small data-result-date>${ui.date(r.chapterAt).split(" ")[0]}</small></div>
-        <div class="time-card"><span>第二石工所</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) + "达成" : "保持当前等级"}</small></div>
-        <div class="time-card"><span>第三天五谷</span><strong>${grainLabel}</strong></div>
+        <div class="time-card"><span>${before ? "次日石工所" : "第二石工所"}</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) + "达成" : "保持当前等级"}</small></div>
+        <div class="time-card">${thirdCard}</div>
       </div></article>
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div>
         <div class="alloc-grid">${allocations}</div><div class="alloc-career"><h4>职业与固定资源</h4>${receipts.map((line) => "<p>" + esc(line) + "</p>").join("") || "<p>没有额外职业资源。</p>"}
@@ -1463,7 +1471,8 @@ window.localRender = (root, result, input, selected) => {
       button.onclick = () => {
         if (root.dataset.state === "stale") return;
         result[flag] = !result[flag];
-        if (day === 3) window.localRender(root, result, input, key);
+        if (day === 3 || day === 2)
+          window.localRender(root, result, input, key);
         else panel.querySelector('[data-economic-route="' + key + '"]').click();
         panel.querySelector("[" + attr + "]")?.focus({ preventScroll: true });
       };
@@ -1503,7 +1512,30 @@ window.localRender = (root, result, input, selected) => {
       );
     }
     const other = useAlternate ? result.routes.fastest : alternate;
-    if (id === "fastest" && other) {
+    if (day === 2 && id === "fastest" && other) {
+      const saved = result.routes.fastest.economy.unused.紫箱;
+      const used = result.routes.fastest.timeline.reduce(
+        (n, e) => n + (e.expeditionUsed ?? 0),
+        0,
+      );
+      routeSwitch(
+        "data-local-alt",
+        "useAlternate",
+        useAlternate ? "返回留箱方案" : "查看提前升满方案",
+        useAlternate
+          ? "过章时间不变，石工所提前 " +
+              Math.round((result.routes.fastest.end - alternate.end) / 60000) +
+              " 分钟升满，无需远征蓝箱。"
+          : "当前保留 " +
+              saved +
+              " 个紫箱，升满时需用 " +
+              used +
+              " 个预计远征蓝箱。",
+        (useAlternate ? "提前升满" : "保留紫箱") +
+          "　" +
+          changeTime(result.routes.fastest.end, alternate.end),
+      );
+    } else if (id === "fastest" && other) {
       const heading =
         day === 3
           ? "全部达标　" + changeTime(result.routes.fastest.end, alternate.end)
@@ -1540,16 +1572,22 @@ window.localRender = (root, result, input, selected) => {
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking
           ? "冲榜只看截止前的新增繁荣。过章时间和资源收益请切换到其他路线查看。"
-          : esc(result.note) +
+          : (day === 2 && comparisonAt < reference + 310 * 60000
+              ? "各路线按 " +
+                ui.date(comparisonAt) +
+                " 的库存和剩余补给比较，未计入远征蓝箱。"
+              : esc(result.note)) +
             (useInvestment && !improved[id]
               ? " 当前对比采用本地备选收益。"
               : "") +
             (alternate && id !== "fastest"
               ? useAlternate
                 ? " 当前对比使用最速过章的备选顺序。"
-                : day === 3
-                  ? " 最速过章另有更早达成全部目标的顺序。"
-                  : " 最速过章还有更早的备选顺序。"
+                : day === 2
+                  ? " 打开最速过章可查看提前升满第二石工所的方案。"
+                  : day === 3
+                    ? " 最速过章另有更早达成全部目标的顺序。"
+                    : " 最速过章还有更早的备选顺序。"
               : "")) +
         "</p>",
     );
@@ -1666,7 +1704,7 @@ window.localRender = (root, result, input, selected) => {
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r.timeline);
     if (!r.completeReview) panel.append(book);
-    const fallback = result.contingencyRoute;
+    const fallback = !quick && result.contingencyRoute;
     if (
       day === 2 &&
       fallback?.timeline &&
