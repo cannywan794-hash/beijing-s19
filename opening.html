@@ -17,6 +17,7 @@
   </noscript>
   <a href="./#guide">切换阶段</a>
   <a id="reload" href="">重新加载</a>
+  <a id="otherMode" href="./mobile.html">打开手机兼容版</a>
 </section>
 <style>
   body.loading {
@@ -67,10 +68,17 @@
     border-radius: 8px;
     text-decoration: none;
   }
-  #startup a:last-child {
+  #startup #reload {
     background: #25453d;
     color: #fffaf0;
     border-color: #25453d;
+  }
+  #startup #otherMode {
+    display: block;
+    border: 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    font-size: 15px;
   }
 </style>
 <script>
@@ -87,6 +95,11 @@
     var retry = new URL(location.href);
     var refresh = retry.searchParams.has("retry");
     var reload = document.getElementById("reload");
+    var otherMode = document.getElementById("otherMode");
+    var target = new URL(otherMode.href);
+    var tool = retry.searchParams.get("tool");
+    if (tool) target.searchParams.set("tool", tool);
+    otherMode.href = target.href;
     function newLink() {
       retry.searchParams.set("retry", Date.now());
       reload.href = retry.href;
@@ -196,6 +209,6 @@
           );
         }
       } catch {}
-    </script><script>startPlanner("./mobile.css?v=28843620148b", "./assets/browser-plan.js?v=2084a1c0f0ee")</script>
+    </script><script>startPlanner("./mobile.css?v=28843620148b", "./assets/browser-plan.js?v=f1bbe54c0fe2")</script>
   <script>window.addEventListener("load",function(){try{if(!("serviceWorker"in navigator)||!location.pathname.startsWith("/beijing-s19/"))return;navigator.serviceWorker.register("/beijing-s19/offline.js",{scope:"/beijing-s19/",updateViaCache:"none"}).then(async function(t){const e=document.getElementById("offlineStatus");!e||(await navigator.serviceWorker.ready).scope!==t.scope||(e.textContent="\u5F00\u8352\u89C4\u5212\u548C\u67E5\u8868\u5DE5\u5177\u5DF2\u53EF\u79BB\u7EBF\u4F7F\u7528",e.hidden=!1)}).catch(function(){})}catch{}});
 </script></body></html>

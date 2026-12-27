@@ -61,13 +61,13 @@ window.northArmyOutdated = (result, input) => {
       input?.start < input?.day4 &&
       input?.milFarm3 > 0
     );
-  if (result.day !== 4 || result.militaryRevision >= 5) return false;
+  if (result.day !== 4 || result.militaryRevision >= 6) return false;
   if (
     input?.chapter === 16 &&
     input.events?.some((e) => e.type === "flexible" && e.amount > 0)
   )
     return true;
-  if (result.militaryRevision === 4) return false;
+  if (result.militaryRevision >= 4) return false;
   // Revision 4 refines chapter 16 openings with scarce stone.
   if (result.militaryRevision === 3) {
     const rate = input?.production ?? input?.prod;

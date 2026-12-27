@@ -526,6 +526,15 @@ main:target > #welcome {
     font-size: 12px;
   }
 }
+#stages .mobile-mode {
+  display: block;
+  text-align: center;
+  padding: 12px 0;
+  color: #f1d2a0;
+  font: 14px/1.5 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 #offlineStatus {
   margin-top: 8px;
   text-align: center;

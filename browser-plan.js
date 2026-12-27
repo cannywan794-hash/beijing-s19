@@ -109,7 +109,8 @@ window.northPlan.run = (toolId, { body, signal }, receive, reject) => {
   if (signal.aborted) stop();
   else {
     signal.addEventListener("abort", stop, { once: true });
-    launch(false);
+    if (document.documentElement.hasAttribute("data-embedded")) inline();
+    else launch(false);
   }
   return dispose;
 };
