@@ -86,6 +86,17 @@
   color: var(--verd);
   font-weight: 650;
 }
+.north-harvest {
+  gap: 3px 8px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-block: 8px;
+  border-bottom: 1px solid var(--hair-strong);
+  overflow-wrap: anywhere;
+}
+.north-harvest .settlement {
+  color: var(--muted, var(--ink-2));
+  font-weight: 400;
+}
 :root:root[data-theme="light"] {
   --page: #f6f5f1;
   --board: #f6f5f1;

@@ -44,17 +44,22 @@
   };
 })();
 
-// Keep older sessions readable, but flag calculations affected by the
-// independent military search. Ordinary daily refills after noon are safe.
-window.northArmyOutdated = (result, input) =>
-  result.day === 4 &&
-  !result.militaryRevision &&
-  !!input?.events?.some(
-    (e) =>
-      e.key === "military" &&
-      (e.t === input.start ||
-        (e.t < 5040 && ["auto", "exclude"].includes(e.mode))),
+// Keep older sessions readable. Revision 3 separates today's automatic
+// military split from the recurring choice for later days.
+window.northArmyOutdated = (result, input) => {
+  if (result.day !== 4 || result.militaryRevision >= 3) return false;
+  const military = input?.events?.filter((e) => e.key === "military") ?? [];
+  const auto = (e) => ["auto", "exclude"].includes(e.mode);
+  if (
+    !result.militaryRevision &&
+    military.some((e) => e.t === input.start || (e.t < 5040 && auto(e)))
+  )
+    return true;
+  return (
+    military.some((e) => e.t === input.start && auto(e)) &&
+    military.some((e) => e.t > input.start && auto(e))
   );
+};
 // The requested level is independent of the two troop gates used by the planner.
 window.northLevelTimes = (box, start, result, gate, format) => {
   const list = document.createElement("dl");
@@ -1204,6 +1209,40 @@ window.localRender = (root, result, input, selected) => {
         detail.append(score, balance, scope, timeline);
         hero.replaceChildren(title, picker, detail);
         card.remove();
+      }
+    }
+    if (fourth && !r.ranking && picker) {
+      const events = (input.events ?? [])
+        .filter(
+          (e) =>
+            e.key === "military" &&
+            e.count &&
+            e.t >= input.start &&
+            e.t <= comparisonAt &&
+            r.choice?.byEvent?.[e.id],
+        )
+        .sort((a, b) => a.t - b.t);
+      if (events.length) {
+        const list = document.createElement("dl");
+        list.className = "north-troop-times north-harvest";
+        list.setAttribute("aria-label", "本路线军屯安排");
+        for (const event of events) {
+          const label = document.createElement("dt");
+          const value = document.createElement("dd");
+          const settlement = event.t > r.end;
+          label.textContent =
+            (settlement ? "仅结算" : "军屯") + " · " + time(event.t);
+          value.textContent = r.choice.byEvent[event.id]
+            .map((n, i) => n && ["木材", "铁矿", "石料"][i] + " × " + n)
+            .filter(Boolean)
+            .join("、");
+          if (settlement) {
+            label.className = "settlement";
+            value.className = "settlement";
+          }
+          list.append(label, value);
+        }
+        (hero.querySelector(".time-cards") ?? picker).after(list);
       }
     }
     const tip = hero?.querySelector("[data-manual-tip]");
