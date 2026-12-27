@@ -44,6 +44,44 @@
   };
 })();
 
+// Keep older sessions readable, but flag calculations affected by the
+// independent military search. Ordinary daily refills after noon are safe.
+window.northArmyOutdated = (result, input) =>
+  result.day === 4 &&
+  !result.militaryRevision &&
+  !!input?.events?.some(
+    (e) =>
+      e.key === "military" &&
+      (e.t === input.start ||
+        (e.t < 5040 && ["auto", "exclude"].includes(e.mode))),
+  );
+// The requested level is independent of the two troop gates used by the planner.
+window.northLevelTimes = (box, start, result, gate, format) => {
+  const list = document.createElement("dl");
+  list.className = "north-troop-times";
+  for (const barracks of [20, 21]) {
+    const target = gate(barracks).minimumLevel;
+    const { finish, reachable, reason } = result["ready" + barracks];
+    const label = document.createElement("dt");
+    const value = document.createElement("dd");
+    label.textContent = barracks + " 级军营 · " + target + " 级";
+    value.textContent = !reachable
+      ? reason
+      : finish <= start
+        ? "等级已达标"
+        : format(finish);
+    list.append(label, value);
+  }
+  box.append(list);
+};
+window.northLevelChange = (target, box) => {
+  if (
+    target?.closest("#levelCard") ||
+    ["sClock", "sDay", "sChapter"].includes(target?.id)
+  )
+    box.textContent = "参数已更改，请重新计算练级时间。";
+};
+
 // Keep a direct chapter link in sync with subsequent in-page navigation.
 window.localShowTool = (id, session) => {
   window.northGuide?.(id, session);
@@ -948,7 +986,7 @@ window.localRender = (root, result, input, selected) => {
                   while ((match = pattern.exec(land[2]))) {
                     const [, n, k] = match;
                     plots.push(
-                      ({ 木: "木材", 铁: "铁矿", 石: "石料" })[k] + n + "块",
+                      { 木: "木材", 铁: "铁矿", 石: "石料" }[k] + n + "块",
                     );
                   }
                   if (plots.length)
@@ -1408,12 +1446,27 @@ function dayFourView(result, input) {
     rankEvents.splice(from, to - from, ...batch);
     from = to - 1;
   }
+  const armyAdvice = (input.events ?? [])
+    .filter(
+      (e) => e.key === "military" && e.t <= r?.end && r.choice?.byEvent?.[e.id],
+    )
+    .map((e) => {
+      const plan = r.choice.byEvent[e.id];
+      const combo = plan
+        .map((n, i) => n && ["木材", "铁矿", "石料"][i] + n + "次")
+        .filter(Boolean)
+        .join("、");
+      return e.source + "选" + combo;
+    });
   const ranking = r && {
     until: r.end,
     gain: r.ranking.gain,
     militaryPlan: r.choice?.byEvent,
     stock: r.economy.stock,
-    scope: "按本地建筑与科技升级估算，不含章节和土地繁荣。",
+    scope:
+      (armyAdvice.length
+        ? "冲榜单独分配军屯，" + armyAdvice.join("，") + "。"
+        : "") + "按本地建筑与科技升级估算，不含章节和土地繁荣。",
     remaining: { flexible: r.economy.unused["自选资源"] ?? 0 },
     timeline: rankEvents.flatMap((e) => {
       const { t, title } = e;

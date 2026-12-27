@@ -1,3 +1,20 @@
+.north-troop-times {
+  display: grid;
+  grid-template-columns: auto auto;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--hair-strong);
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.north-troop-times dd {
+  margin: 0;
+  text-align: right;
+  color: var(--verd);
+  font-weight: 650;
+}
 :root:root[data-theme="light"] {
   --page: #f6f5f1;
   --board: #f6f5f1;
@@ -985,4 +1002,8 @@ body:before,
   #workspaceShell .tool-content .result-hero .route-actions.four-routes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.north-energy-used {
+  white-space: nowrap;
 }
