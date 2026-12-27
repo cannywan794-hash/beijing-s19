@@ -222,7 +222,9 @@ window.localRender = (root, result, input, selected) => {
     if (e.title === "迁入国都（产量估算）") return "迁城国都";
     if (e.key === "mill" && !e.ranking)
       return e.title.replace(/^第二磨坊/, "磨坊");
-    if (e.title !== "五谷丰登" || e.t < reference) return e.title;
+    if (e.title !== "五谷丰登") return e.title;
+    if (e.t < reference) return "使用第三天五谷丰登";
+    if (input.store4 === "custom") return "指定时间使用五谷丰登";
     // Land, grain and chapter rewards can all occur at 07:00. The ledger
     // order, rather than the shared timestamp, determines the active plots.
     const earlier = r.timeline.slice(0, r.timeline.indexOf(e));
