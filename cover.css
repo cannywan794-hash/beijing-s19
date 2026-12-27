@@ -119,6 +119,7 @@ a:focus-visible {
     42vw 18vh #ff914c;
 }
 main {
+  z-index: 1;
   position: relative;
   min-height: 100vh;
   min-height: 100svh;
@@ -523,4 +524,11 @@ main:target > #welcome {
     gap: 4px;
     font-size: 12px;
   }
+}
+#offlineStatus {
+  margin-top: 8px;
+  text-align: center;
+  color: #d2bc92;
+  font: 12px/1.6 system-ui, sans-serif;
+  letter-spacing: 0.08em;
 }
