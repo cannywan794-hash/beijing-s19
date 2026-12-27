@@ -659,3 +659,50 @@ body:before,
     padding: 7px 8px;
   }
 }
+@media (max-width: 520px) {
+  .north-top nav {
+    gap: 8px;
+  }
+  .north-top button {
+    min-height: 42px;
+  }
+  .north-brand {
+    gap: 5px;
+    font-size: 18px;
+  }
+  #northHelp {
+    min-height: 32px;
+  }
+  #workspaceShell
+    .north-steps
+    .in-card
+    :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 42px;
+    font-size: 16px;
+  }
+  #workspaceShell .north-foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 370px) {
+  .north-banner div {
+    max-width: 100%;
+  }
+  .north-banner h1 {
+    font-size: 22px;
+  }
+  #workspaceShell .north-steps .date-clock {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+  #workspaceShell .north-steps .in-card input[type="date"] {
+    font-size: 14px;
+    padding-inline: 2px;
+  }
+  #workspaceShell .north-steps input[type="date"]::-webkit-date-and-time-value {
+    padding-inline-start: 2px;
+  }
+}
+.mgrid.c2 > .field.north-clock,
+.fields > .field.north-clock {
+  grid-column: 1/-1;
+}

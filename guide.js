@@ -91,6 +91,9 @@
     dispose();
     const mount = byId("toolMount"),
       shell = mount.parentElement;
+    // Older WeChat WebViews ignore the :has(.date-clock) grid rule.
+    for (const clock of mount.querySelectorAll(".field > .date-clock"))
+      clock.parentElement.classList.add("north-clock");
     if (first && document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
     first = false;

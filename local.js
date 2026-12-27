@@ -273,7 +273,7 @@ window.localRender = (root, result, input, selected) => {
         next?.t === e.t &&
         next.title.startsWith("讨贼及俸禄")
       ) {
-        const rewards = ["军演：" + resources(e.amount).replaceAll("，", "、")];
+        const rewards = ["军演：" + resources(e.amount).split("，").join("、")];
         const blue = next.title.match(/蓝箱×(\d+)/)?.[1];
         const purple = next.title.match(/紫箱×(\d+)/)?.[1];
         if (blue)

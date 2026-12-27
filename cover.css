@@ -1,8 +1,11 @@
 :root {
   color-scheme: dark;
   --gold: #f5d48a;
-  --art: url("./assets/beijing-cover.png");
+  --art: none;
   --song: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+}
+:root {
+  --art: url("./assets/beijing-cover.png");
 }
 * {
   box-sizing: border-box;
@@ -30,7 +33,10 @@ a:focus-visible {
 .general,
 .embers {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -45,6 +51,7 @@ a:focus-visible {
    The navigation itself stays HTML at every aspect ratio. */
 .general {
   width: 64%;
+  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 99%);
   mask-image: linear-gradient(90deg, #000 62%, transparent 99%);
 }
 .general:before {
@@ -52,6 +59,7 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  background: var(--art) left 32% / 177.69vh auto no-repeat;
   background: var(--art) left 32% / max(175%, 177.69lvh) auto no-repeat;
 }
 @media (max-aspect-ratio: 3/2) {
@@ -112,6 +120,7 @@ a:focus-visible {
 }
 main {
   position: relative;
+  min-height: 100vh;
   min-height: 100svh;
   display: grid;
   align-items: center;
@@ -120,6 +129,7 @@ main {
   padding: 4vh 3vw 5vh;
 }
 #welcome {
+  width: 100%;
   width: min(100%, 78vh);
   text-align: center;
   padding-bottom: 4vh;
@@ -127,12 +137,31 @@ main {
 .inscription {
   position: relative;
   width: 100%;
-  aspect-ratio: 704/249;
+  height: 0;
+  padding-top: 35.37%;
   background: var(--art) 95.04% 6.07% / 237.5% auto no-repeat;
   mix-blend-mode: lighten;
   mask-image: linear-gradient(transparent, #000 8% 92%, transparent);
 }
 .inscription span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  color: var(--gold);
+  font-size: 7vw;
+  font-weight: bold;
+  line-height: 1.25;
+}
+.inscription small {
+  font-size: 32%;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em;
+}
+:root .inscription span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -232,7 +261,7 @@ main {
   content: "";
   width: 0.32em;
   height: 0.32em;
-  rotate: 45deg;
+  transform: rotate(45deg);
   border: 1px solid #ffdc91;
   box-shadow:
     0 0 0 3px #87371c,
@@ -249,7 +278,8 @@ main {
 }
 #guide {
   display: none;
-  width: min(100%, 570px);
+  width: 100%;
+  max-width: 570px;
   position: relative;
   padding: clamp(16px, 2vw, 36px);
   border: 1px solid #c18a4880;
@@ -317,7 +347,7 @@ main {
   height: 10px;
   border-top: 2px solid var(--gold);
   border-right: 2px solid var(--gold);
-  rotate: 45deg;
+  transform: rotate(45deg);
 }
 #guide nav a:hover,
 #guide nav a:focus-visible {
@@ -341,15 +371,19 @@ main {
 @media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
   .general {
     width: 100%;
+    height: 68vh;
     height: 68svh;
+    -webkit-mask-image: linear-gradient(#000 57%, transparent);
     mask-image: linear-gradient(#000 57%, transparent);
   }
   .general:before {
     background-position: 12% 20%;
+    background-size: auto 100%;
     background-size: max(176%, 121svh) auto;
   }
   main {
     margin: 0;
+    padding: 0 5vw 6vh;
     padding: 0 5vw max(6svh, env(safe-area-inset-bottom));
     align-items: end;
   }
@@ -358,6 +392,7 @@ main {
     padding: 0;
   }
   .edition {
+    margin: 2.3vh auto 4vh;
     margin: 2.3svh auto 4svh;
     font-size: clamp(18px, 3svh, 28px);
   }
@@ -365,19 +400,39 @@ main {
     width: min(90%, 430px);
     font-size: clamp(20px, min(6.4vw, 3.3svh), 32px);
   }
-  main:has(#guide:target) {
-    padding-block: 5svh;
-    align-items: center;
+  .inscription span {
+    font-size: 15vw;
+  }
+  #guide:target {
+    align-self: center;
+    margin: 5vh 0 0;
   }
   #guide {
     background: linear-gradient(160deg, #351b14f5, #1c0e0ceb);
   }
   #guide nav a {
     gap: 10px;
-    padding: 10px 2%;
+    padding: 10px 10% 10px 2%;
   }
   .tools {
     font-size: 13px;
+    margin-top: 12px;
+  }
+  .tools a {
+    padding: 10px 0;
+  }
+  #guide h1 {
+    clear: both;
+  }
+  .back {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .season {
+    line-height: 36px;
+    font-size: 14px;
+    letter-spacing: 0.06em;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -424,5 +479,41 @@ main {
 @media (min-aspect-ratio: 6/5) and (max-aspect-ratio: 3/2) {
   .general:before {
     background-position: 5% 35%;
+  }
+}
+@media (max-width: 370px) {
+  #guide {
+    padding: 13px;
+  }
+  #guide h1 {
+    font-size: 20px;
+    margin-bottom: 14px;
+  }
+  #guide nav a {
+    gap: 6px;
+    padding: 9px 8% 9px 0;
+  }
+  #guide nav a:after {
+    right: 4%;
+    width: 7px;
+    height: 7px;
+  }
+  #guide nav b {
+    min-width: 58px;
+  }
+  #guide nav span {
+    padding-left: 4%;
+    font-size: 17px;
+  }
+  #guide nav small {
+    font-size: 12px;
+  }
+  .back,
+  #guide button.back {
+    font-size: 13px;
+  }
+  .tools {
+    gap: 4px;
+    font-size: 12px;
   }
 }

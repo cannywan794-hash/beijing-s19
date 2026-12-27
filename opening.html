@@ -22,20 +22,117 @@
         }
       } catch {}
     </script>
-    <link rel="stylesheet" href="./local.css" />
-    <script src="./local.js"></script>
-    <script
-      type="module"
-      crossorigin
-      src="./assets/workspace-Wt8mBHsN.js"
-    ></script>
-    <link rel="stylesheet" crossorigin href="./assets/workspace-uSLg_DGT.css" />
-    <link rel="stylesheet" href="./guide.css" />
-    <link rel="stylesheet" href="./share.css" />
-    <script defer src="./share.js"></script>
-  <script src="./browser-plan.js"></script>
-</head>
-  <body class="has-sessions">
+
+
+
+
+
+
+
+
+  </head>
+  <body class="has-sessions loading"><style>
+  body.loading {
+    background: #f7f3eb;
+    margin: 0;
+  }
+  .loading .north-top,
+  .loading #workspaceShell {
+    visibility: hidden;
+  }
+  #startup {
+    box-sizing: border-box;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background: linear-gradient(160deg, #f3e6cc, #fffaf0 56%, #ece4d6);
+    color: #233e37;
+    text-align: center;
+    padding: 22vh 18px 32px;
+    font:
+      16px/1.7 system-ui,
+      sans-serif;
+    z-index: 20000;
+  }
+  #startup b {
+    font: bold 27px/1.6 serif;
+    letter-spacing: 0.08em;
+  }
+  #startup small {
+    display: block;
+    color: #a33c2a;
+    letter-spacing: 0.19em;
+    margin-bottom: 10px;
+  }
+  #startup p {
+    margin: 20px auto 30px;
+    max-width: 310px;
+  }
+  #startup a {
+    display: inline-block;
+    color: inherit;
+    margin: 4px;
+    padding: 10px 18px;
+    border: 1px solid #917b58;
+    border-radius: 8px;
+    text-decoration: none;
+  }
+  #startup a:last-child {
+    background: #25453d;
+    color: #fffaf0;
+    border-color: #25453d;
+  }
+</style>
+<section id="startup" role="status">
+  <small>2A北境 · 决水下邳</small>
+  <b>S19 开荒指引</b>
+  <p>正在加载规划器…</p>
+  <a href="./#guide">切换阶段</a>
+  <a id="reload" href="">重新加载</a>
+</section>
+<script>
+  (function () {
+    var panel = document.getElementById("startup");
+    var message = panel.querySelector("p");
+    var styleReady = false,
+      appReady = false;
+    var slow = setTimeout(function () {
+      message.textContent =
+        "网络较慢，仍在加载。可以继续等待，或点「重新加载」。";
+    }, 9000);
+    var retry = new URL(location.href);
+    retry.searchParams.set("retry", Date.now());
+    document.getElementById("reload").href = retry.href;
+    window.startupStatus = function (part) {
+      if (!panel.isConnected) return;
+      if (part === "error") {
+        clearTimeout(slow);
+        message.textContent =
+          "规划器加载失败，请重新加载。若微信内仍无法打开，请点右上角「…」用浏览器打开。";
+        return;
+      }
+      if (part === "style") styleReady = true;
+      if (part === "app") appReady = true;
+      if (styleReady && appReady) {
+        clearTimeout(slow);
+        document.body.classList.remove("loading");
+        panel.remove();
+      }
+    };
+    window.addEventListener(
+      "error",
+      function () {
+        window.startupStatus("error");
+      },
+      { once: true },
+    );
+  })();
+</script>
+<noscript>请开启 JavaScript 后重新加载规划器。</noscript>
+
     <header class="north-top">
       <nav aria-label="开荒导航">
         <a class="north-brand" href="./#guide"
@@ -48,6 +145,9 @@
       </nav>
     </header>
     <div id="workspaceShell"></div>
-    <script src="./guide.js"></script>
+
+  <link rel="stylesheet" href="./mobile.css?v=250eeb9589c6" media="print" onload="this.media='all'; startupStatus('style')" onerror="startupStatus('error')">
+  <script type="module" src="./assets/browser-plan.js?v=e14b9d2c8c9a" onerror="startupStatus('error')"></script>
+  <script nomodule>startupStatus('error')</script>
   </body>
 </html>
