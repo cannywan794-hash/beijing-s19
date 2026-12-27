@@ -147,8 +147,18 @@
         var url = new URL(style ? css : js, document.baseURI);
         if (refresh || second)
           url.searchParams.set("retry", Date.now() + (second ? "-2" : ""));
+        // A WebView can miss the stylesheet load event. Check the actual
+        // same-origin CSS before retrying or showing the slow-network notice.
+        function hasStyles() {
+          try {
+            return style && node.sheet && node.sheet.cssRules.length > 0;
+          } catch {
+            return false;
+          }
+        }
         function retryOnce() {
           if (!panel.parentNode || (style ? styleReady : appReady)) return;
+          if (hasStyles()) return window.startupStatus("style");
           stopTimer(part);
           node.onerror = null;
           if (second) return window.startupStatus("error");
@@ -173,6 +183,7 @@
         pending[part] = setTimeout(
           second
             ? function () {
+                if (hasStyles()) return window.startupStatus("style");
                 message.textContent =
                   "网络较慢，可以继续等待，或点「重新加载」。微信内可点右上角「…」用浏览器打开。";
               }
@@ -207,6 +218,6 @@
     </header>
     <div id="workspaceShell"></div>
 
-  <script>startPlanner("./mobile.css?v=d7d31fb3a7c5", "./assets/browser-plan.js?v=915ee1842c97")</script>
+  <script>startPlanner("./mobile.css?v=d7d31fb3a7c5", "./assets/browser-plan.js?v=f0e638c46ad3")</script>
   </body>
 </html>

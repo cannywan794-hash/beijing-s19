@@ -47,7 +47,18 @@
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
 window.northArmyOutdated = (result, input) => {
-  if (result.day !== 4 || result.militaryRevision >= 3) return false;
+  if (result.day !== 4 || result.militaryRevision >= 4) return false;
+  // Revision 4 refines chapter 16 openings with scarce stone.
+  if (result.militaryRevision === 3) {
+    const rate = input?.production ?? input?.prod;
+    return (
+      input?.chapter === 16 &&
+      !!rate &&
+      !!input.stock &&
+      rate[2] < Math.min(rate[0], rate[1]) &&
+      input.stock[2] < Math.min(input.stock[0], input.stock[1])
+    );
+  }
   const military = input?.events?.filter((e) => e.key === "military") ?? [];
   const auto = (e) => ["auto", "exclude"].includes(e.mode);
   if (
