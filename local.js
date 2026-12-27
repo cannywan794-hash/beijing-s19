@@ -47,6 +47,12 @@
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
 window.northArmyOutdated = (result, input) => {
+  if (result.day === 3)
+    return (
+      result.militaryRevision !== 1 &&
+      input?.start < input?.day4 &&
+      input?.milFarm3 > 0
+    );
   if (result.day !== 4 || result.militaryRevision >= 4) return false;
   // Revision 4 refines chapter 16 openings with scarce stone.
   if (result.militaryRevision === 3) {
@@ -1222,17 +1228,25 @@ window.localRender = (root, result, input, selected) => {
         card.remove();
       }
     }
-    if (fourth && !r.ranking && picker) {
-      const events = (input.events ?? [])
-        .filter(
-          (e) =>
-            e.key === "military" &&
-            e.count &&
-            e.t >= input.start &&
-            e.t <= comparisonAt &&
-            r.choice?.byEvent?.[e.id],
-        )
-        .sort((a, b) => a.t - b.t);
+    if ((fourth || day === 3) && !r.ranking && picker) {
+      const events =
+        day === 3
+          ? r.timeline.filter(
+              (e) =>
+                e.kind === "income" &&
+                !e.alignment &&
+                e.title.startsWith("军屯 · "),
+            )
+          : (input.events ?? [])
+              .filter(
+                (e) =>
+                  e.key === "military" &&
+                  e.count &&
+                  e.t >= input.start &&
+                  e.t <= comparisonAt &&
+                  r.choice?.byEvent?.[e.id],
+              )
+              .sort((a, b) => a.t - b.t);
       if (events.length) {
         const list = document.createElement("dl");
         list.className = "north-troop-times north-harvest";
@@ -1241,15 +1255,25 @@ window.localRender = (root, result, input, selected) => {
           const label = document.createElement("dt");
           const value = document.createElement("dd");
           const settlement = event.t > r.end;
-          label.textContent =
-            (settlement ? "仅结算" : "军屯") + " · " + time(event.t);
-          value.textContent = r.choice.byEvent[event.id]
-            .map((n, i) => n && ["木材", "铁矿", "石料"][i] + " × " + n)
-            .filter(Boolean)
-            .join("、");
-          if (settlement) {
-            label.className = "settlement";
-            value.className = "settlement";
+          if (day === 3) {
+            const mode =
+              input[event.t < reference ? "militaryMode3" : "militaryMode4"];
+            const prefix = ["auto", "exclude"].includes(mode)
+              ? "智能军屯"
+              : "军屯";
+            label.textContent = prefix + " · " + dateLabel(event.t);
+            value.textContent = event.title.slice("军屯 · ".length);
+          } else {
+            label.textContent =
+              (settlement ? "仅结算" : "军屯") + " · " + time(event.t);
+            value.textContent = r.choice.byEvent[event.id]
+              .map((n, i) => n && ["木材", "铁矿", "石料"][i] + " × " + n)
+              .filter(Boolean)
+              .join("、");
+            if (settlement) {
+              label.className = "settlement";
+              value.className = "settlement";
+            }
           }
           list.append(label, value);
         }
@@ -1262,7 +1286,15 @@ window.localRender = (root, result, input, selected) => {
       hint.className = "hint";
       hint.textContent =
         "按当前升级策略和作息试算，未改动你的设置。修改后重新规划可能选出其他升级顺序。";
-      tip.append(hint);
+      if (day === 3) {
+        const pick = tip.querySelector(".manual-pick");
+        if (pick) pick.textContent = "军屯试算";
+        hint.textContent =
+          "按当前升级顺序和作息试算至" +
+          dateLabel(result.manualComparison.until) +
+          "，重新规划时顺序和收益可能变化。";
+        tip.before(hint);
+      } else tip.append(hint);
     }
     if (improved?.[id]) {
       const gain = Math.round(

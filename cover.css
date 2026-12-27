@@ -279,7 +279,7 @@ main {
 .enter:active {
   transform: scale(0.98);
 }
-#guide {
+#stages {
   display: none;
   width: 100%;
   max-width: 570px;
@@ -292,10 +292,10 @@ main {
   background: linear-gradient(150deg, #301914ef, #190f0df7);
   box-shadow: 0 20px 70px #0a010370;
 }
-#guide:target {
+main:target > #stages {
   display: block;
 }
-#guide:target + #welcome {
+main:target > #welcome {
   display: none;
 }
 .back {
@@ -303,17 +303,17 @@ main {
   color: #e6cfa6;
   font-size: 15px;
 }
-#guide h1 {
+#stages h1 {
   margin: 10px 0 20px;
   font-size: 22px;
   font-size: clamp(22px, 2.15vw, 36px);
   letter-spacing: 0.065em;
 }
-#guide nav {
+#stages nav {
   display: grid;
   gap: 10px;
 }
-#guide nav a {
+#stages nav a {
   position: relative;
   display: flex;
   align-items: center;
@@ -325,27 +325,27 @@ main {
     border-color 0.15s,
     background 0.15s;
 }
-#guide nav b {
+#stages nav b {
   min-width: 23%;
   color: #efc67c;
   text-align: center;
   font-size: clamp(14px, 1.3vw, 19px);
 }
-#guide nav span {
+#stages nav span {
   padding-left: 6%;
   border-left: 1px solid #d4994c70;
   font-size: 18px;
   font-size: clamp(18px, 1.45vw, 24px);
   font-weight: bold;
 }
-#guide nav small {
+#stages nav small {
   display: block;
   font:
     400 13px/1.65 system-ui,
     sans-serif;
   color: #cfbdaa;
 }
-#guide nav a:after {
+#stages nav a:after {
   content: "";
   position: absolute;
   right: 6%;
@@ -355,8 +355,8 @@ main {
   border-right: 2px solid var(--gold);
   transform: rotate(45deg);
 }
-#guide nav a:hover,
-#guide nav a:focus-visible {
+#stages nav a:hover,
+#stages nav a:focus-visible {
   background: linear-gradient(110deg, #822919da, #53211566);
   border-color: #efb460;
 }
@@ -410,14 +410,14 @@ main {
   .inscription span {
     font-size: 15vw;
   }
-  #guide:target {
+  main:target > #stages {
     align-self: center;
     margin: 5vh 0 0;
   }
-  #guide {
+  #stages {
     background: linear-gradient(160deg, #351b14f5, #1c0e0ceb);
   }
-  #guide nav a {
+  #stages nav a {
     gap: 10px;
     padding: 10px 10% 10px 2%;
   }
@@ -428,7 +428,7 @@ main {
   .tools a {
     padding: 10px 0;
   }
-  #guide h1 {
+  #stages h1 {
     clear: both;
   }
   .back {
@@ -454,10 +454,10 @@ main {
     margin: 3vh auto 6vh;
     font-size: 4.3vh;
   }
-  #guide {
+  #stages {
     min-width: min(440px, 90vw);
   }
-  main:has(#guide:target) {
+  main:target {
     margin-left: auto;
     width: max-content;
   }
@@ -473,7 +473,7 @@ main {
     linear-gradient(90deg, transparent, #000 12% 92%, transparent);
   mask-composite: intersect;
 }
-#guide button.back {
+#stages button.back {
   font: inherit;
   font-size: 15px;
   border: none;
@@ -489,34 +489,34 @@ main {
   }
 }
 @media (max-width: 370px) {
-  #guide {
+  #stages {
     padding: 13px;
   }
-  #guide h1 {
+  #stages h1 {
     font-size: 20px;
     margin-bottom: 14px;
   }
-  #guide nav a {
+  #stages nav a {
     gap: 6px;
     padding: 9px 8% 9px 0;
   }
-  #guide nav a:after {
+  #stages nav a:after {
     right: 4%;
     width: 7px;
     height: 7px;
   }
-  #guide nav b {
+  #stages nav b {
     min-width: 58px;
   }
-  #guide nav span {
+  #stages nav span {
     padding-left: 4%;
     font-size: 17px;
   }
-  #guide nav small {
+  #stages nav small {
     font-size: 12px;
   }
   .back,
-  #guide button.back {
+  #stages button.back {
     font-size: 13px;
   }
   .tools {
