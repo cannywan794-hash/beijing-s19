@@ -49,9 +49,20 @@
 window.northArmyOutdated = (result, input) => {
   if (result.day === 2)
     return (
-      (result.timedRevision ?? 0) < 2 &&
-      input?.career === "advisor" &&
-      input.seasonalEvents?.length === 2
+      ((result.timedRevision ?? 0) < 3 &&
+        input?.career === "store" &&
+        input.start < input.day3 &&
+        input.seasonalCurrentFlexible >= 0.1 &&
+        input.seasonalFlexible >= 0.2 &&
+        !input.seasonalEvents?.length &&
+        !input.half &&
+        !input.one &&
+        !input.futureHalf &&
+        !input.futureOne &&
+        input.stock?.[0] !== input.stock?.[1]) ||
+      ((result.timedRevision ?? 0) < 2 &&
+        input?.career === "advisor" &&
+        input.seasonalEvents?.length === 2)
     );
   if (result.day === 1)
     return (
@@ -257,8 +268,29 @@ window.localRender = (root, result, input, selected) => {
     const summary = document.createElement("summary");
     summary.textContent = "赛季自选兑换 · 共 " + fmt(total) + " 万";
     box.append(summary);
+    const split =
+      day === 2 &&
+      visits[0].t < input.day3 &&
+      visits[visits.length - 1].t >= input.day3;
     let group, lastTime;
     for (const { t, amount, task } of visits) {
+      if (
+        split &&
+        (lastTime === undefined || (lastTime < input.day3 && t >= input.day3))
+      ) {
+        const early = t < input.day3;
+        const subtotal = visits
+          .filter((v) => v.t < input.day3 === early)
+          .reduce((a, v) => a + v.amount.reduce((n, m) => n + m, 0), 0);
+        const heading = document.createElement("div");
+        heading.className = "north-credit-day";
+        heading.textContent =
+          (early ? "第二天 · 07:00 刷新前" : "第三天 · 07:00 刷新后") +
+          "　" +
+          fmt(subtotal) +
+          " 万";
+        box.append(heading);
+      }
       if (lastTime !== t) {
         lastTime = t;
         const stamp = document.createElement("strong");

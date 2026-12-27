@@ -116,6 +116,12 @@
 .north-credit strong {
   color: var(--cinnabar);
 }
+.north-credit-day {
+  border-top: 1px solid var(--line, #d6c6a8);
+  padding: 10px 0 5px;
+  font-weight: 650;
+  color: var(--verd);
+}
 .north-credit ul {
   list-style: none;
   margin: 5px 0 12px;
@@ -707,6 +713,10 @@ body:before,
   }
   .north-banner p {
     line-height: 1.65;
+    text-wrap: balance;
+  }
+  html[data-embedded] .north-banner p {
+    max-width: 100%;
   }
   .north-footer button {
     min-width: 0;
