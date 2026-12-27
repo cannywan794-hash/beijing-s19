@@ -1212,7 +1212,21 @@ body:before,
   width: 100%;
   min-width: 0;
   padding: 5px;
+  border: 1px solid var(--line, #d6c6a8);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+#workspaceShell .north-gain-pair input:focus,
+#workspaceShell .north-gain-time input:focus {
+  outline: 2px solid var(--verd);
+  outline-offset: 1px;
+}
+#workspaceShell #seasonalNext .north-gain-pair label:last-child {
+  grid-column: 1 / -1;
+}
+#workspaceShell .north-steps .in-card #seasonalNext input:disabled {
+  background-color: #f1eee8;
+  color: #716c63;
 }
 #workspaceShell .north-gain-time input {
   width: 48%;
@@ -1227,6 +1241,19 @@ body:before,
   color: var(--verd);
   font-weight: 600;
   margin-bottom: 0;
+}
+#workspaceShell .north-gain-note.north-expired,
+#workspaceShell .north-gain .north-expired {
+  color: #8b3324;
+  background: #fff4de;
+  border-left: 3px solid #ac5435;
+  padding: 8px 10px;
+  font-weight: 500;
+}
+#workspaceShell #seasonalNextStatus {
+  white-space: normal;
+  line-height: 1.4;
+  text-align: right;
 }
 #workspaceShell [data-add-city],
 #workspaceShell #seasonalNext .secondary {

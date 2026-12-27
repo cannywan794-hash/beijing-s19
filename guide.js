@@ -748,7 +748,10 @@ window.northGains = (season) => {
     el.className = "north-gain";
     parent.append(el);
     el.addEventListener("input", () => save());
-    el.addEventListener("change", () => save());
+    el.addEventListener("change", () => {
+      save();
+      refresh();
+    });
     return el;
   }
   function city(item) {
@@ -771,6 +774,14 @@ window.northGains = (season) => {
     day.value = item.day;
     el.querySelector('[type="time"]').value = item.time;
     function update() {
+      const at = el.querySelector('[type="time"]').value;
+      const expired =
+        enabled.checked && at && arrival(resetAt, day.value, at) < startAt;
+      receipt.classList.toggle("north-expired", !!expired);
+      if (expired) {
+        receipt.textContent = "已过开箱时间，本次不再计入。请更新库存和时产。";
+        return;
+      }
       let [bonus, rate] = levels[main.value];
       for (const b of taken.children) {
         const v = levels[b.dataset.level];
@@ -795,6 +806,7 @@ window.northGains = (season) => {
       };
       taken.append(b);
     }
+    el.updateReceipt = update;
     others.forEach(tag);
     update();
     take.onchange = () => {
@@ -818,6 +830,9 @@ window.northGains = (season) => {
     const el = card(rows);
     el.innerHTML = `<div class="north-gain-bar"><strong>第三天资源</strong><button type="button" aria-label="删除这笔资源">删除</button></div>
       <div class="north-gain-pair"><label>到账时间<input type="time"></label>${["可分配资源", "固定木材", "固定铁矿", "固定石料"].map((name) => "<label>" + name + '（万）<input type="number" min="0" inputmode="decimal" step="0.0001"></label>').join("")}</div>`;
+    const message = document.createElement("p");
+    message.className = "north-gain-note";
+    el.append(message);
     el.querySelectorAll("input").forEach((n, i) => (n.value = data[i] ?? ""));
     el.querySelector("button").onclick = () => {
       el.remove();
@@ -850,49 +865,108 @@ window.northGains = (season) => {
     }
     label();
   };
-  field.sync = (past) => {
-    review = past;
-    clock.hidden = past;
-    if (!past && note)
+  // All game days run from 07:00 through 06:59. The reset entry is
+  // special on review: fixed rewards are in stock, unspent credit is not.
+  function arrival(day3, day, value) {
+    const [h, m] = value.split(":").map(Number);
+    const sinceReset = ((h - 7 + 24) % 24) * 60 + m;
+    return day3 + ((Number(day) - 3) * 1440 + sinceReset) * 60000;
+  }
+  const status = next.querySelector("#seasonalNextStatus");
+  const firstFixed = ["W", "I", "S"].map((k) =>
+    next.querySelector("#seasonal" + k),
+  );
+  const tip = document.createElement("p");
+  tip.className = "north-gain-note";
+  tip.textContent = "时间留空按 07:00。每天 07:00 换日，凌晨到账算在前一天。";
+  clock.after(tip);
+  let startAt, resetAt;
+  function refresh() {
+    for (const el of cities.children) el.updateReceipt();
+    let past = false;
+    function updateRow(value, fixed, message) {
+      const reset = !value || value === "07:00";
+      const remaining = reset && review;
+      const expired = !reset && arrival(resetAt, 3, value) < startAt;
+      for (const el of fixed) el.disabled = remaining;
+      if (expired) past = true;
+      message.classList.toggle("north-expired", expired);
+      message.textContent = expired
+        ? "已过到账时间，本笔不计入。未分配的余额请填在 07:00 的可分配资源里。"
+        : remaining
+          ? "固定收入已算入当前库存，只填还未兑换的余额。"
+          : "";
+      message.hidden = !message.textContent;
+    }
+    updateRow(time.value, firstFixed, firstMessage);
+    Array.from(rows.children).forEach((el, i) => {
+      el.querySelector("strong").textContent = "第 " + (i + 2) + " 笔";
+      const [clock, , ...fixed] = el.querySelectorAll("input");
+      updateRow(clock.value, fixed, el.querySelector("p"));
+    });
+    if (status)
+      status.textContent = past
+        ? "已过时间的收入不重复计入"
+        : rows.children.length
+          ? rows.children.length + 1 + " 笔"
+          : "";
+  }
+  const firstMessage = document.createElement("p");
+  firstMessage.className = "north-gain-note";
+  tip.after(firstMessage);
+  field.sync = (start, day3) => {
+    startAt = start;
+    resetAt = day3;
+    review = start >= day3;
+    if (note)
       note.textContent =
-        "按各笔到账时间计算。可分配资源由规划器分给木、铁、石。";
+        "可分配资源由规划器分给木、铁、石。已过时间的定时收入请计入库存，未分配的余额请填在当天 07:00。";
+    refresh();
   };
+  time.addEventListener("change", refresh);
   field.read = (input) => {
     save();
     const { sieges, grants } = JSON.parse(field.value);
     const output = {};
-    function arrival(day, value, name) {
-      if (!/^\d\d:\d\d$/.test(value))
-        throw Error("请填写" + name + "到账时间。");
-      const [h, m] = value.split(":").map(Number);
-      const sinceReset = ((h - 7 + 24) % 24) * 60 + m;
-      const t = input.day3 + ((Number(day) - 3) * 1440 + sinceReset) * 60000;
-      if (t < input.start)
-        throw Error(
-          name + "到账时间早于当前时间，请调整时间或去掉已领取的奖励。",
-        );
-      return t;
+    const active = [];
+    for (const item of sieges) {
+      if (!item.enabled) continue;
+      if (!item.time) throw Error("请填写同盟攻城到账时间。");
+      const t = arrival(input.day3, item.day, item.time);
+      if (t >= input.start) active.push({ t, levels: item.levels });
     }
-    const active = sieges.filter((item) => item.enabled);
-    if (active.length)
-      output.sieges = active.map((item) => ({
-        t: arrival(item.day, item.time, "同盟攻城"),
-        levels: item.levels,
-      }));
+    if (active.length) output.sieges = active;
     const batches = [];
+    let resetCredit = 0;
+    const resetStock = [0, 0, 0];
     function append(value, flexible, fixed) {
+      const t = arrival(input.day3, 3, value || "07:00");
+      const reset = t === input.day3;
+      if (!reset && t < input.start) return;
+      if (reset && input.start >= input.day3) fixed = [0, 0, 0];
       if (![flexible, ...fixed].every((n) => Number.isFinite(n) && n >= 0))
         throw Error("赛季资源须为非负数字。");
-      if (flexible || fixed.some(Boolean))
-        batches.push({ t: arrival(3, value, "赛季资源"), fixed, flexible });
+      if (reset) {
+        resetCredit += Math.round(flexible * 10000);
+        fixed.forEach((n, i) => (resetStock[i] += Math.round(n * 10000)));
+      } else if (flexible || fixed.some(Boolean))
+        batches.push({ t, fixed, flexible });
     }
-    if (input.start < input.day3 && time.value !== "07:00") {
-      append(time.value, input.seasonalFlexible, input.seasonalFixed);
-      output.seasonalFlexible = 0;
-      output.seasonalFixed = [0, 0, 0];
-    }
+    append(
+      time.value,
+      input.seasonalFlexible ?? 0,
+      input.seasonalFixed ?? [0, 0, 0],
+    );
     for (const [value, flex, ...fixed] of grants)
       append(value, Number(flex), fixed.map(Number));
+    if (
+      input.start >= input.day3 ||
+      (time.value && time.value !== "07:00") ||
+      grants.some(([v]) => !v || v === "07:00")
+    ) {
+      output.seasonalFlexible = resetCredit / 10000;
+      output.seasonalFixed = resetStock.map((n) => n / 10000);
+    }
     if (batches.length) output.seasonalEvents = batches;
     return output;
   };

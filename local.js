@@ -806,6 +806,7 @@ window.localRender = (root, result, input, selected) => {
       if (
         e.kind === "supply" &&
         !e.expeditionGrant &&
+        !e.seasonalBatch &&
         !e.title.startsWith("经商")
       )
         continue;
@@ -816,6 +817,16 @@ window.localRender = (root, result, input, selected) => {
       )
         continue;
       let title = e.title;
+      if (e.seasonalBatch) {
+        const { fixed, flexible } = e.seasonalBatch;
+        const parts = fixed
+          .map((n, i) =>
+            n ? ["木材", "铁矿", "石料"][i] + "+" + fmt(n * 10000) + "万" : "",
+          )
+          .filter(Boolean);
+        if (flexible) parts.push("可分配" + fmt(flexible * 10000) + "万");
+        title = "赛季资源到账（" + parts.join("，") + "）";
+      }
       if (e.expeditionGrant)
         title =
           "远征/封狼居胥预计奖励到账（按" +
