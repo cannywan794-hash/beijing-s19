@@ -177,6 +177,7 @@ main {
 }
 .edition {
   display: flex;
+  white-space: nowrap;
   justify-content: center;
   gap: 0.85em;
   align-items: center;
@@ -401,7 +402,7 @@ main:target > #welcome {
   .edition {
     margin: 2.3vh auto 4vh;
     margin: 2.3svh auto 4svh;
-    font-size: clamp(18px, 3svh, 28px);
+    font-size: clamp(18px, min(3svh, 6vw), 28px);
   }
   .enter {
     width: 90%;

@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "GyPReM6Wieih+PD1ZkpwUSDiNsG4/FNFZnQH/MGqOFE="], ["opening.html", "L3hD02b1jmqdS2YvZ4tot8f2zpRcUMjyD442Zxp2PA0="], ["mobile.css?v=987c603e4873", "mHxgPkhz1LDKLLHygPLq/7PNqH6Fdr1zqqVLaiXQCfc="], ["assets/browser-plan.js?v=b624e3446f6d", "tiTjRG9tx7ybxdwqpH9INbxKE6LS12V43m6rWk5oEa8="], ["planner.worker.js?v=66987b9866d3", "Zph7mGbTnLC+EqIqH8zeTHiIIpEjyeTI9H0RO1rLCaQ="], ["assets/seasons-1DH91kQv.js", "eInE81w6u4lVCifHvwOeL3ftUsAGnrMN1E9NdP+Jk8A="], ["assets/s19-CXPE4ApV.js", "eIUOoPCFStFCRYYjhYyDt7kv5rg5I84eor+mDhfFp9Y="], ["assets/s18-tbeJIu8I.js", "Cf9CFt4HIyHb+T3NzlrRNvNQe0nzVPSZ9kqGuxAqySQ="], ["assets/s17-Z7zLz2d-.js", "UZykmA5MkkfOcF4D87lsENWGvxK/E9IAtaOpgcQj1VE="], ["fenglang/index.html", "SSQhgCBfHfxc+vyGs8tdjRZaWutRkoOvLTaSghzVqT8="]];
+var define_MANIFEST_default = [["index.html", "rKrKVbcCuNfKgAyIycjSwiLpzMaB7aukgoJgORFQOxc="], ["opening.html", "9+ogDHsPPw3kfJYHnmv2Ne3isoNAgBQEEAorPPyDLhM="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=987c603e4873", "mHxgPkhz1LDKLLHygPLq/7PNqH6Fdr1zqqVLaiXQCfc="], ["assets/browser-plan.js?v=1c9e7f0ef15b", "HJ5/DvFbov6Dl66p7wiCzfhml8TuDfFJUBGpxvINg5A="], ["planner.worker.js?v=4aab98b5d23d", "SquYtdI9munVzhXGizLpIWQC5hdDLJ43IGI3ulsBFu8="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "SSQhgCBfHfxc+vyGs8tdjRZaWutRkoOvLTaSghzVqT8="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "1ef220d91f96";
+const name = prefix + "f50d00ced006";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -46,7 +46,7 @@ function cacheKey(request) {
     if (url.pathname.endsWith("/")) url.pathname += "index.html";
     if (!url.pathname.endsWith(".html")) return;
   } else {
-    if (url.searchParams.has("retry")) return;
+    url.searchParams.delete("retry");
   }
   if (files.has(url.href)) return url.href;
 }
@@ -57,7 +57,23 @@ async function serve(request, key) {
   } catch {
   }
   if (!saved) return fetch(request);
-  if (request.mode !== "navigate") return saved;
+  if (request.mode !== "navigate") {
+    if (!new URL(request.url).searchParams.has("retry")) return saved;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1800);
+    try {
+      const live = await fetch(request, {
+        integrity: files.get(key),
+        redirect: "error",
+        signal: controller.signal
+      });
+      return live.status === 200 ? live : saved;
+    } catch {
+      return saved;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
   if (key === scope + "index.html" && request.cache !== "reload" && request.cache !== "no-cache" && !new URL(request.url).search)
     return saved;
   const abort = new AbortController();
