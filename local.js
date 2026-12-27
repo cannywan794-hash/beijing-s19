@@ -77,7 +77,7 @@ window.northArmyOutdated = (result, input) => {
       input?.start < input?.day4 &&
       input?.milFarm3 > 0 &&
       ((result.militaryRevision ?? 0) < 2 ||
-        ((result.militaryRevision ?? 0) < 4 &&
+        ((result.militaryRevision ?? 0) < 5 &&
           !result.partial &&
           input.career === "store" &&
           !input.rankingEnabled &&
@@ -1594,7 +1594,17 @@ window.localRender = (root, result, input, selected) => {
             result.routes[id].comparisonValue),
       );
       let heading, text;
-      if (day === 3) {
+      if (day === 3 && result.routes[id].balancedPlots) {
+        const plots = (route) =>
+          route.choice.plots15
+            .map((count, i) => (count ? count + "木铁石"[i] : ""))
+            .join("");
+        heading = "第15章外城 · " + plots(r);
+        text = useInvestment
+          ? "已切换外城分配。"
+          : "改为" + plots(improved[id]) + "，过章与达标时间不变。";
+        text += "到" + dateLabel(comparisonAt) + "，预计多 ";
+      } else if (day === 3) {
         const research = (route) =>
           route.timeline.find((e) => e.key === "tech" && e.level === 5).t;
         heading =
@@ -1722,6 +1732,11 @@ window.localRender = (root, result, input, selected) => {
                 ui.date(comparisonAt) +
                 " 的库存和剩余补给比较，未计入远征蓝箱。"
               : esc(result.note)) +
+            (day === 3 && id === "rest" && r.earlierAlignment
+              ? " 两天军屯均选石料，全部达标提前 " +
+                r.earlierAlignment +
+                " 分钟。「继续优化」可比较更晚达标、结余较多的方案。"
+              : "") +
             (useInvestment && !improved[id]
               ? " 当前对比采用本地备选收益。"
               : "") +
