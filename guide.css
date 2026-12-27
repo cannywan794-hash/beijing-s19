@@ -246,6 +246,37 @@ body:before,
 .north-storage-blocked #sessionWarning {
   display: none !important;
 }
+.north-morning {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--bronze);
+  background: rgba(168, 122, 45, 0.08);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+#firstFarmOptions > summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+#firstFarmOptions > summary .help-trigger {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+}
+@media (max-width: 560px) {
+  #firstFarmOptions + .mgrid.c3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #firstFarmOptions + .mgrid.c3 > :last-child {
+    grid-column: 1 / -1;
+  }
+  #firstFarmOptions .mgrid.c3 label {
+    text-wrap: balance;
+  }
+}
 .north-temporary {
   display: block;
   margin-top: 10px;

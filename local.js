@@ -47,6 +47,14 @@
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
 window.northArmyOutdated = (result, input) => {
+  if (result.day === 1)
+    return (
+      !result.militaryRevision &&
+      input?.start < input?.morning &&
+      input?.levels?.palace < 7 &&
+      input?.career !== "store" &&
+      input?.militaryCount === 1
+    );
   if (result.day === 3)
     return (
       (result.militaryRevision ?? 0) < 2 &&
@@ -490,21 +498,27 @@ window.localRender = (root, result, input, selected) => {
             title: "新增外城" + ["木", "铁", "石"][index] + "地完成",
           });
       } else if (e.kind === "income" && !e.title.startsWith("领取任务")) {
-        const title = e.title.startsWith("军屯 · ")
-          ? "军屯到账"
-          : e.title === "次日军演首通"
-            ? "次日军演首通奖励"
-            : e.title;
+        const army = e.title.startsWith("军屯 · ");
+        let title = e.title;
+        if (army) title = "军屯到账";
+        if (title === "次日军演首通") title = "次日军演首通奖励";
+        if (title === "屯垦" || title === "以战养战") title = "次日" + title;
         points.push({ ...e, title });
+      } else if (e.kind === "farm-overflow" || e.kind === "flexible-expired") {
+        points.push({ ...e, kind: "pool" });
       } else if (e.kind === "supply" && !e.title.startsWith("初始箱子")) {
-        const title = e.title.startsWith("次日屯田与讨贼")
-          ? [
-              e.title.includes("屯田×") ? "次日内城屯田可用（含首日结转）" : "",
-              e.title.match(/蓝箱×\d+/)?.[0],
-            ]
-              .filter(Boolean)
-              .join("；")
-          : e.title;
+        let title = e.title;
+        if (title.startsWith("经商 · ")) title = "次日经商";
+        else if (/^(次日内城屯田|讨贼)/.test(title))
+          title = title.split(" · ")[0];
+        // Older sessions combined the farm and loot in one receipt.
+        else if (title.startsWith("次日屯田与讨贼"))
+          title = [
+            title.includes("屯田×") ? "次日内城屯田可用（含首日结转）" : "",
+            title.match(/蓝箱×\d+/)?.[0],
+          ]
+            .filter(Boolean)
+            .join("；");
         points.push({ ...e, kind: "pool", title });
       } else if (e.kind === "allocation" && e.pool === "自选资源")
         points.push({

@@ -47,7 +47,7 @@
       "按游戏当前数值填写。木、铁、石以万为单位，已领取的奖励计入库存。",
     第11章剩余任务: "对照任务列表，勾选已领奖的项目，未完成的建筑填当前等级。",
     第12章剩余任务: "补全四座资源建筑的等级，并确认已学阵法。",
-    职业与屯田: "选择当前职业。已用的屯田、军屯不要重复填写。",
+    职业与屯田: "已用次数不用填。单列首日剩余屯田后，第二天只填新增次数。",
     赛季额外资源: "只填尚未计入库存的奖励，没有就保持为 0。",
     剩余任务: "勾选已领奖的项目，其余建筑与科技按当前等级填写。",
     内城产量变化: "核对当前和预计地况，规划会据此调整每小时产量。",
@@ -158,6 +158,49 @@
     }
     // Saving a rescue copy uses the same storage that the browser blocked.
     document.documentElement.classList.toggle("north-storage-blocked", blocked);
+    if (id === "chapter1112" && byId("firstFarmOptions")) {
+      const note = document.createElement("p");
+      note.className = "north-morning";
+      note.setAttribute("role", "status");
+      const farms = byId("firstFarmOptions");
+      const countLabel = mount.querySelector('label[for="farmCount"]');
+      farms.closest("article").append(note);
+      nodes.push(note);
+      const explain = () => {
+        const separate =
+          !farms.hidden && Number(byId("firstFarmCount").value) > 0;
+        countLabel.textContent = separate ? "第二天新增屯田" : "第二天可用屯田";
+        if (farms.hidden) {
+          note.textContent =
+            "已到第二天 07:00。军演、职业和讨贼奖励请计入现有库存与箱子，屯田、军屯只填剩余次数。";
+          return;
+        }
+        const career = byId("career").value;
+        const bonus = {
+          army: "屯垦木铁石各 7.8 万",
+          advisor: "经商 22 个紫箱，科技消耗降低 5%",
+          runner: "以战养战木铁石各 5 万",
+        }[career];
+        const bandits = Number(byId("bandits").value);
+        const items = ["军演木铁石各 4.7 万", bonus];
+        if (bandits)
+          items.push(
+            "讨贼 " + bandits * (career === "runner" ? 15 : 11) + " 个蓝箱",
+          );
+        note.textContent =
+          "次日 07:00 · " + items.filter(Boolean).join("，") + "。";
+        const excess =
+          Number(byId("firstFarmCount").value) +
+          Number(byId("farmCount").value) -
+          20;
+        if (separate && excess > 0)
+          note.textContent +=
+            "屯田上限 20 次，刷新前至少用掉 " + excess + " 次可避免损失。";
+      };
+      mount.addEventListener("change", explain, { signal });
+      mount.addEventListener("input", explain, { signal });
+      explain();
+    }
     if (id === "land9") {
       // Most numeric phone keyboards have no separator. Keep the single
       // field so pasted game coordinates (including a city name) still work.

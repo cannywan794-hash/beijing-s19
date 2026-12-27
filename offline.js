@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "GyPReM6Wieih+PD1ZkpwUSDiNsG4/FNFZnQH/MGqOFE="], ["opening.html", "Qv2/xO7n/Mzjh9mmrgxABI/XtOALiS++NMgZb/l0k3E="], ["mobile.css?v=11160a90d6e2", "ERYKkNbix5DNI0PEq4ctB304xWFdf9YOPi9l2fP+69E="], ["assets/browser-plan.js?v=ba5a81bac2cd", "ulqBusLNW2x1t5aKA1njlLUbvVb2beBYWOLwj6ukZb4="], ["planner.worker.js?v=a855f1f5e5ce", "qFXx9eXOc0Fil3pqmMXJi8VbYS1DM885SAqUe/VIR+w="], ["assets/seasons-1DH91kQv.js", "eInE81w6u4lVCifHvwOeL3ftUsAGnrMN1E9NdP+Jk8A="], ["assets/s19-CXPE4ApV.js", "eIUOoPCFStFCRYYjhYyDt7kv5rg5I84eor+mDhfFp9Y="], ["assets/s18-tbeJIu8I.js", "Cf9CFt4HIyHb+T3NzlrRNvNQe0nzVPSZ9kqGuxAqySQ="], ["assets/s17-Z7zLz2d-.js", "UZykmA5MkkfOcF4D87lsENWGvxK/E9IAtaOpgcQj1VE="], ["fenglang/index.html", "SSQhgCBfHfxc+vyGs8tdjRZaWutRkoOvLTaSghzVqT8="]];
+var define_MANIFEST_default = [["index.html", "GyPReM6Wieih+PD1ZkpwUSDiNsG4/FNFZnQH/MGqOFE="], ["opening.html", "i3S5/Fp63KhHVLiF3bm/WwQVDiRV8mzcYITlXFBYqLw="], ["mobile.css?v=2460bcfb4930", "JGC8+0kwJPTvyhZJFZe2T2IGdWf1+BJY88PunRTeUd4="], ["assets/browser-plan.js?v=c78cc449e039", "x4zESeA5453ZoPCp6XFr4VoTPJOKYLlQys0IuHm35Uc="], ["planner.worker.js?v=66cd3d01dcdf", "Zs09AdzfZyYjGQov8BKXb1GQsjGGYJY4nxI3llRkRpA="], ["assets/seasons-1DH91kQv.js", "eInE81w6u4lVCifHvwOeL3ftUsAGnrMN1E9NdP+Jk8A="], ["assets/s19-CXPE4ApV.js", "eIUOoPCFStFCRYYjhYyDt7kv5rg5I84eor+mDhfFp9Y="], ["assets/s18-tbeJIu8I.js", "Cf9CFt4HIyHb+T3NzlrRNvNQe0nzVPSZ9kqGuxAqySQ="], ["assets/s17-Z7zLz2d-.js", "UZykmA5MkkfOcF4D87lsENWGvxK/E9IAtaOpgcQj1VE="], ["fenglang/index.html", "SSQhgCBfHfxc+vyGs8tdjRZaWutRkoOvLTaSghzVqT8="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "5db41be91745";
+const name = prefix + "ef44110acdbe";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
