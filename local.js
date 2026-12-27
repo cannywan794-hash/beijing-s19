@@ -74,9 +74,13 @@ window.northArmyOutdated = (result, input) => {
     );
   if (result.day === 3)
     return (
-      (result.militaryRevision ?? 0) < 2 &&
       input?.start < input?.day4 &&
-      input?.milFarm3 > 0
+      input?.milFarm3 > 0 &&
+      ((result.militaryRevision ?? 0) < 2 ||
+        ((result.militaryRevision ?? 0) < 3 &&
+          input.career === "store" &&
+          input.milFarm4 > 0 &&
+          input.balanceAllocation))
     );
   if (result.day !== 4 || result.militaryRevision >= 6) return false;
   if (
@@ -160,10 +164,9 @@ window.localPanel = (footer) => {
 };
 window.localRender = (root, result, input, selected) => {
   const { day, candidates, limit } = result;
+  const option = result.alternative ?? (day === 3 && result.earlierResearch);
   const alternate =
-    (day === 4 || day === 3 || day === 2) &&
-    result.alternative?.timeline &&
-    result.alternative;
+    (day === 4 || day === 3 || day === 2) && option?.timeline && option;
   const useAlternate = alternate && result.useAlternate;
   const quick = day === 2 && useAlternate && result.quickComparison;
   const comparisonAt = quick?.at ?? result.comparisonAt;
@@ -1478,6 +1481,55 @@ window.localRender = (root, result, input, selected) => {
           "按当前升级顺序和作息试算至" +
           dateLabel(result.manualComparison.until) +
           "，重新规划时顺序和收益可能变化。";
+        const { base, unchanged, alternatives } = result.manualComparison;
+        if (
+          unchanged &&
+          unchanged.at === base.at &&
+          base.researchAt > unchanged.researchAt
+        ) {
+          // Show the gain from just buying earlier alongside the harvest
+          // changes, using the same noon cutoff for every row.
+          const rows = tip.querySelectorAll(".manual-grid [role=row]");
+          const gain = Math.round(unchanged.value - base.value);
+          const first = alternatives[0];
+          if (rows.length === alternatives.length + 2) {
+            const direct = rows[1].cloneNode(true);
+            direct.firstElementChild.textContent = "只提前升级";
+            direct.lastElementChild.textContent =
+              "+" + gain.toLocaleString("zh-CN");
+            rows[1].after(direct);
+            const data = [null, base, unchanged, ...alternatives];
+            tip
+              .querySelectorAll(".manual-grid [role=row]")
+              .forEach((row, i) => {
+                const cell = document.createElement("span");
+                cell.setAttribute("role", i ? "cell" : "columnheader");
+                cell.dataset.name = "资源地5级";
+                cell.textContent = i
+                  ? data[i].researchAt
+                    ? ui.date(data[i].researchAt).split(" ")[1]
+                    : "—"
+                  : cell.dataset.name;
+                row.lastElementChild.before(cell);
+              });
+          }
+          const sameGain =
+            unchanged.value >= first.value - 0.5 && unchanged.at <= first.at;
+          hint.textContent =
+            "按" +
+            dateLabel(result.manualComparison.until) +
+            "的库存和未用补给比较。";
+          if (sameGain) {
+            const labels = tip.querySelectorAll("summary span");
+            labels[0].textContent = "军屯试算 · 保留原军屯";
+            labels[1].textContent =
+              ui.date(unchanged.researchAt).split(" ")[1] + " 升资源地 5 级";
+            labels[2].textContent =
+              ui.date(unchanged.at).split(" ")[1] + " 过章 · 时间不变";
+            tip.querySelector("summary strong").textContent =
+              "比原设置多 " + gain.toLocaleString("zh-CN") + " 资源";
+          }
+        }
         tip.before(hint);
       } else tip.append(hint);
     }
@@ -1506,7 +1558,15 @@ window.localRender = (root, result, input, selected) => {
         if (day === 3 || day === 2)
           window.localRender(root, result, input, key);
         else panel.querySelector('[data-economic-route="' + key + '"]').click();
-        panel.querySelector("[" + attr + "]")?.focus({ preventScroll: true });
+        const next = panel.querySelector("[" + attr + "]");
+        if (!next) return;
+        next.focus({ preventScroll: true });
+        // Switching can collapse an expanded comparison above this button.
+        // Keep the new time and the return control in view on short screens.
+        const card = next.closest(".north-route-switch");
+        const rect = card?.getBoundingClientRect();
+        if (rect?.height && (rect.top < 72 || rect.bottom > window.innerHeight))
+          card.scrollIntoView({ block: "center", behavior: "instant" });
       };
     }
     const clock = (t) => ui.date(t).split(" ")[1];
@@ -1527,7 +1587,11 @@ window.localRender = (root, result, input, selected) => {
         heading =
           "资源地 5 级　" +
           changeTime(research(result.routes[id]), research(improved[id]));
-        text = useInvestment ? "已提前升级，预计多 " : "不预留 1 分钟，预计多 ";
+        text =
+          (useInvestment ? "已提前升级，" : "保留原军屯，") +
+          "截至" +
+          dateLabel(comparisonAt) +
+          " 预计多 ";
       } else
         text = useInvestment
           ? "当前为本地备选，比参考顺序多 "
@@ -1568,16 +1632,37 @@ window.localRender = (root, result, input, selected) => {
           changeTime(result.routes.fastest.end, alternate.end),
       );
     } else if (id === "fastest" && other) {
+      const sameEnd = day === 3 && result.routes.fastest.end === alternate.end;
+      const researchTime = (route) =>
+        route.timeline.find((e) => e.key === "tech" && e.level === 5)?.t;
       const heading =
-        day === 3
-          ? "全部达标　" + changeTime(result.routes.fastest.end, alternate.end)
-          : "";
+        sameEnd &&
+        researchTime(result.routes.fastest) &&
+        researchTime(alternate)
+          ? "资源地 5 级　" +
+            changeTime(
+              researchTime(result.routes.fastest),
+              researchTime(alternate),
+            )
+          : day === 3
+            ? "全部达标　" +
+              changeTime(result.routes.fastest.end, alternate.end)
+            : "";
       const text =
         day === 3
           ? "两种顺序都在 " +
             dateLabel(other.chapterAt) +
             " 过第15章。" +
-            (useAlternate ? "已切换到备选顺序。" : "备选可提前达标。")
+            (sameEnd
+              ? "全部达标时间不变，提前升级可多 " +
+                Math.round(
+                  alternate.comparisonExact -
+                    result.routes.fastest.comparisonExact,
+                ).toLocaleString("zh-CN") +
+                " 资源。"
+              : useAlternate
+                ? "已切换到备选顺序。"
+                : "备选可提前达标。")
           : (useAlternate
               ? "当前为备选顺序。默认顺序"
               : "当前为默认顺序。备选顺序") +
@@ -1618,7 +1703,9 @@ window.localRender = (root, result, input, selected) => {
                 : day === 2
                   ? " 打开最速过章可查看提前升满第二石工所的方案。"
                   : day === 3
-                    ? " 最速过章另有更早达成全部目标的顺序。"
+                    ? result.earlierResearch
+                      ? " 最速过章还可提前升资源地 5 级。"
+                      : " 最速过章另有更早达成全部目标的顺序。"
                     : " 最速过章还有更早的备选顺序。"
               : "")) +
         "</p>",
