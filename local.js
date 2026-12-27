@@ -730,6 +730,11 @@ window.localRender = (root, result, input, selected) => {
         if (!target.has("可分配资源")) target.set("可分配资源", [0, 0, 0]);
         e.amount.forEach((v, i) => (target.get("可分配资源")[i] += v / 10000));
       } else if (e.kind === "income" && !e.title.endsWith("任务奖励")) {
+        if (e.production?.some(Boolean)) {
+          // The capture title already describes both the chest and the rate.
+          receipts.push(ui.date(e.t) + " " + e.title);
+          continue;
+        }
         const name =
           e.title === "五谷丰登"
             ? "使用" + (e.t < reference ? "第二天" : "第三天") + "五谷丰登"

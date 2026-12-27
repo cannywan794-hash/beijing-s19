@@ -50,6 +50,7 @@
     职业与屯田: "已用次数不用填。单列首日剩余屯田后，第二天只填新增次数。",
     赛季额外资源: "只填尚未计入库存的奖励，没有就保持为 0。",
     剩余任务: "勾选已领奖的项目，其余建筑与科技按当前等级填写。",
+    同盟攻城收益: "有攻城计划就按开箱时间添加，没有可直接进入下一步。",
     内城产量变化: "核对当前和预计地况，规划会据此调整每小时产量。",
     建筑与科技: "对照第二座建筑和当前科技等级。决水下邳不要求精训营任务。",
     第14章完成情况: "已领取的奖励不会再发一次。按实际任务进度勾选。",
@@ -687,3 +688,214 @@
     show(current, false);
   };
 })();
+
+// Keep one session field for the variable-length lists. Use the form's
+// existing date anchor so changing the season date moves the whole schedule.
+window.northGains = (season) => {
+  const root = document.createElement("div");
+  root.innerHTML = `<input type="hidden" id="c13Gains" value="{}">
+    <p class="north-gain-note">按全部接管并开箱的时间计算。每天 07:00 换日，凌晨开箱选前一天。已计入库存或产量的城池不用再填。</p>
+    <div data-cities></div><button class="secondary" type="button" data-add-city></button>`;
+  const field = root.querySelector("input");
+  const cities = root.querySelector("[data-cities]");
+  const add = root.querySelector("[data-add-city]");
+  const note = season.querySelector("#seasonalResourcesNote");
+  const next = season.querySelector("#seasonalNext");
+  next.querySelector("summary span").textContent = "第三天资源";
+  const body = next.querySelector(".detail-body");
+  const clock = document.createElement("label");
+  clock.className = "north-gain-time";
+  clock.innerHTML =
+    '到账时间<input type="time" id="c13SeasonTime" value="07:00">';
+  body.prepend(clock);
+  const time = clock.querySelector("input");
+  const rows = document.createElement("div");
+  const more = document.createElement("button");
+  more.className = "secondary";
+  more.type = "button";
+  more.textContent = "＋ 再加一笔";
+  body.append(rows, more);
+  const levels = {
+    4: [5000, 200],
+    6: [7000, 300],
+    8: [10000, 400],
+    10: [15000, 1000],
+  };
+  const options = Object.keys(levels)
+    .map((n) => '<option value="' + n + '">' + n + "级城</option>")
+    .join("");
+  let review = false;
+  function save(notify = false) {
+    const sieges = Array.from(cities.children, (el) => ({
+      enabled: el.querySelector("input").checked,
+      day: el.querySelector("[data-day]").value,
+      time: el.querySelector('[type="time"]').value,
+      levels: [
+        Number(el.querySelector("select").value),
+        ...Array.from(el.querySelectorAll("[data-level]"), (b) =>
+          Number(b.dataset.level),
+        ),
+      ],
+    }));
+    const grants = Array.from(rows.children, (el) =>
+      Array.from(el.querySelectorAll("input"), (n) => n.value),
+    );
+    field.value = JSON.stringify({ sieges, grants });
+    if (notify) field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function card(parent) {
+    const el = document.createElement("div");
+    el.className = "north-gain";
+    parent.append(el);
+    el.addEventListener("input", () => save());
+    el.addEventListener("change", () => save());
+    return el;
+  }
+  function city(item) {
+    const el = card(cities);
+    el.innerHTML = `<div class="north-gain-bar"><label><input type="checkbox"> 计入</label><button type="button" aria-label="删除这次攻城">删除</button></div>
+      <div class="north-gain-pair">
+        <label>主攻城池<select>${options}</select></label>
+        <label>一起接管<select aria-label="添加接管城池"><option value="">＋ 接管城池</option>${options}</select></label>
+      </div><div class="north-taken"></div>
+      <div class="north-gain-pair"><label>预计到账<select data-day><option value="2">第二天</option><option value="3">第三天</option></select></label>
+      <label>开箱时间<input type="time" aria-label="攻城预计到账时间"></label></div>
+      <p class="north-gain-note" aria-live="polite"></p>`;
+    const [main, take, day] = el.querySelectorAll("select");
+    const enabled = el.querySelector("input");
+    const taken = el.querySelector(".north-taken");
+    const receipt = el.querySelector("p");
+    const [first, ...others] = item.levels;
+    main.value = first;
+    enabled.checked = item.enabled;
+    day.value = item.day;
+    el.querySelector('[type="time"]').value = item.time;
+    function update() {
+      let [bonus, rate] = levels[main.value];
+      for (const b of taken.children) {
+        const v = levels[b.dataset.level];
+        bonus += v[0];
+        rate += v[1];
+      }
+      receipt.textContent = enabled.checked
+        ? "木铁石各 +" + bonus / 10000 + " 万，时产各 +" + rate
+        : "本次攻城暂不计入规划";
+    }
+    function tag(n) {
+      if (!Object.hasOwn(levels, n)) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.level = n;
+      b.setAttribute("aria-label", "移除" + n + "级接管城");
+      b.textContent = n + "级 ×";
+      b.onclick = () => {
+        b.remove();
+        update();
+        save(true);
+      };
+      taken.append(b);
+    }
+    others.forEach(tag);
+    update();
+    take.onchange = () => {
+      if (!take.value) return;
+      tag(take.value);
+      take.value = "";
+      update();
+      save(true);
+    };
+    main.onchange = enabled.onchange = update;
+    el.querySelector("button").onclick = () => {
+      el.remove();
+      label();
+      save(true);
+    };
+  }
+  function label() {
+    add.textContent = cities.children.length ? "＋ 另打一座城" : "＋ 添加攻城";
+  }
+  function grant(data) {
+    const el = card(rows);
+    el.innerHTML = `<div class="north-gain-bar"><strong>第三天资源</strong><button type="button" aria-label="删除这笔资源">删除</button></div>
+      <div class="north-gain-pair"><label>到账时间<input type="time"></label>${["可分配资源", "固定木材", "固定铁矿", "固定石料"].map((name) => "<label>" + name + '（万）<input type="number" min="0" inputmode="decimal" step="0.0001"></label>').join("")}</div>`;
+    el.querySelectorAll("input").forEach((n, i) => (n.value = data[i] ?? ""));
+    el.querySelector("button").onclick = () => {
+      el.remove();
+      save(true);
+    };
+  }
+  add.onclick = () => {
+    city({
+      levels: [8],
+      enabled: true,
+      day: review ? "3" : "2",
+      time: "22:00",
+    });
+    label();
+    save(true);
+  };
+  more.onclick = () => {
+    grant(["07:00"]);
+    save(true);
+  };
+  field.restore = () => {
+    cities.textContent = rows.textContent = "";
+    try {
+      const data = JSON.parse(field.value);
+      (data.sieges ?? []).forEach(city);
+      (data.grants ?? []).forEach(grant);
+    } catch {
+      cities.textContent = rows.textContent = "";
+      field.value = "{}";
+    }
+    label();
+  };
+  field.sync = (past) => {
+    review = past;
+    clock.hidden = past;
+    if (!past && note)
+      note.textContent =
+        "按各笔到账时间计算。可分配资源由规划器分给木、铁、石。";
+  };
+  field.read = (input) => {
+    save();
+    const { sieges, grants } = JSON.parse(field.value);
+    const output = {};
+    function arrival(day, value, name) {
+      if (!/^\d\d:\d\d$/.test(value))
+        throw Error("请填写" + name + "到账时间。");
+      const [h, m] = value.split(":").map(Number);
+      const sinceReset = ((h - 7 + 24) % 24) * 60 + m;
+      const t = input.day3 + ((Number(day) - 3) * 1440 + sinceReset) * 60000;
+      if (t < input.start)
+        throw Error(
+          name + "到账时间早于当前时间，请调整时间或去掉已领取的奖励。",
+        );
+      return t;
+    }
+    const active = sieges.filter((item) => item.enabled);
+    if (active.length)
+      output.sieges = active.map((item) => ({
+        t: arrival(item.day, item.time, "同盟攻城"),
+        levels: item.levels,
+      }));
+    const batches = [];
+    function append(value, flexible, fixed) {
+      if (![flexible, ...fixed].every((n) => Number.isFinite(n) && n >= 0))
+        throw Error("赛季资源须为非负数字。");
+      if (flexible || fixed.some(Boolean))
+        batches.push({ t: arrival(3, value, "赛季资源"), fixed, flexible });
+    }
+    if (input.start < input.day3 && time.value !== "07:00") {
+      append(time.value, input.seasonalFlexible, input.seasonalFixed);
+      output.seasonalFlexible = 0;
+      output.seasonalFixed = [0, 0, 0];
+    }
+    for (const [value, flex, ...fixed] of grants)
+      append(value, Number(flex), fixed.map(Number));
+    if (batches.length) output.seasonalEvents = batches;
+    return output;
+  };
+  label();
+  return root;
+};

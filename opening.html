@@ -1,37 +1,24 @@
-<!doctype html>
-<html
+<!doctype html><html
   lang="zh-CN"
   data-opening-web
   data-calculator-variant="assistant-sanmou"
   data-theme="light"
->
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>2A北境 · S19 开荒指引</title>
-    <link rel="icon" href="./seal.svg" />
-    <script>
-      try {
-        var k = "sanmou:web:tool:v1";
-        var t = JSON.parse(localStorage.getItem(k) || "null");
-        if (!t || !t.toolId) {
-          localStorage.setItem(
-            k,
-            JSON.stringify({ toolId: "chapter1112", chapterId: "chapter1112" }),
-          );
-        }
-      } catch {}
-    </script>
-
-
-
-
-
-
-
-
-  </head>
-  <body class="has-sessions loading"><style>
+><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>2A北境 · S19 开荒指引</title><link rel="icon" href="./seal.svg" /><style>body{background:#f7f3eb;color:#233e37}#startup{text-align:center;padding:18vh 12px}#startup a{display:inline-block;padding:12px}</style></head><body class="has-sessions loading"><section id="startup" role="status">
+  <small>2A北境 · 决水下邳</small>
+  <b>S19 开荒指引</b>
+  <p>正在加载规划器…</p>
+  <noscript>
+    <style>
+      #startup p {
+        display: none;
+      }
+    </style>
+    <div>请开启 JavaScript 后重新加载规划器。</div>
+  </noscript>
+  <a href="./#guide">切换阶段</a>
+  <a id="reload" href="">重新加载</a>
+</section>
+<style>
   body.loading {
     background: #f7f3eb;
     margin: 0;
@@ -86,21 +73,6 @@
     border-color: #25453d;
   }
 </style>
-<section id="startup" role="status">
-  <small>2A北境 · 决水下邳</small>
-  <b>S19 开荒指引</b>
-  <p>正在加载规划器…</p>
-  <noscript>
-    <style>
-      #startup p {
-        display: none;
-      }
-    </style>
-    <div>请开启 JavaScript 后重新加载规划器。</div>
-  </noscript>
-  <a href="./#guide">切换阶段</a>
-  <a id="reload" href="">重新加载</a>
-</section>
 <script>
   (function () {
     var panel = document.getElementById("startup");
@@ -204,21 +176,19 @@
     );
   })();
 </script>
-
-    <header class="north-top">
-      <nav aria-label="开荒导航">
-        <a class="north-brand" href="./#guide"
+<header class="north-top"><nav aria-label="开荒导航"><a class="north-brand" href="./#guide"
           ><img width="30" height="30" src="./seal.svg" alt="" />切换阶段</a
-        >
-        <button type="button" id="northSessions">会话</button>
-        <button type="button" id="northTools">工具箱</button>
-        <button type="button" data-share>分享</button>
-        <button type="button" id="northHelp" aria-label="使用说明">?</button>
-      </nav>
-    </header>
-    <div id="workspaceShell"></div>
-
-  <script>startPlanner("./mobile.css?v=2460bcfb4930", "./assets/browser-plan.js?v=c78cc449e039")</script>
+        ><button type="button" id="northSessions">会话</button><button type="button" id="northTools">工具箱</button><button type="button" data-share>分享</button><button type="button" id="northHelp" aria-label="使用说明">?</button></nav></header><div id="workspaceShell"></div><script>
+      try {
+        var k = "sanmou:web:tool:v1";
+        var t = JSON.parse(localStorage.getItem(k) || "null");
+        if (!t || !t.toolId) {
+          localStorage.setItem(
+            k,
+            JSON.stringify({ toolId: "chapter1112", chapterId: "chapter1112" }),
+          );
+        }
+      } catch {}
+    </script><script>startPlanner("./mobile.css?v=d6850080cd3a", "./assets/browser-plan.js?v=e9979489e255")</script>
   <script>window.addEventListener("load",function(){try{if(!("serviceWorker"in navigator)||!location.pathname.startsWith("/beijing-s19/"))return;navigator.serviceWorker.register("/beijing-s19/offline.js",{scope:"/beijing-s19/",updateViaCache:"none"}).then(async function(t){const e=document.getElementById("offlineStatus");!e||(await navigator.serviceWorker.ready).scope!==t.scope||(e.textContent="\u5F00\u8352\u89C4\u5212\u548C\u67E5\u8868\u5DE5\u5177\u5DF2\u53EF\u79BB\u7EBF\u4F7F\u7528",e.hidden=!1)}).catch(function(){})}catch{}});
-</script></body>
-</html>
+</script></body></html>
