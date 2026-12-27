@@ -148,13 +148,37 @@ window.northLevelChange = (target, box) => {
     box.textContent = "参数已更改，请重新计算练级时间。";
 };
 
-// Keep a direct chapter link in sync with subsequent in-page navigation.
+// If storage access is denied from the first read, use an isolated store for
+// this document only. Never mask a failed save to an existing library.
+try {
+  localStorage.getItem("sanmou:web:tool:v1");
+} catch {
+  const values = new Map();
+  window.northTemporary = {
+    getItem: (key) => (values.has(key) ? values.get(key) : null),
+    setItem: (key, value) => values.set(key, String(value)),
+  };
+}
+
+// The first render (including a saved session) normalizes the URL. Later
+// tool changes get their own history entries. Back/forward already have one.
+let lastTool;
 window.localShowTool = (id, session) => {
   window.northGuide?.(id, session);
   const url = new URL(location.href);
+  const moved = lastTool && lastTool !== id;
+  lastTool = id;
+  const push = moved && url.searchParams.get("tool") !== id;
   url.searchParams.delete("rules");
   url.searchParams.set("tool", id);
-  if (url.href !== location.href) history.replaceState(history.state, "", url);
+  if (push) url.hash = "";
+  if (url.href === location.href) return;
+  try {
+    if (push) history.pushState(history.state, "", url);
+    else history.replaceState(history.state, "", url);
+  } catch {
+    // Some embedded browsers restrict history updates.
+  }
 };
 window.localPanel = (footer) => {
   const c = document.createElement("div");

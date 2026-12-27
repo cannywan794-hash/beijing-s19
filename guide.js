@@ -68,7 +68,7 @@
     Object.entries(stages)
       .map(
         ([id, [title, subtitle]]) =>
-          '<a href="./opening.html?tool=' +
+          '<a data-stage="' + id + '" href="./opening.html?tool=' +
           id +
           '">' +
           title +
@@ -79,7 +79,98 @@
       .join("") +
     '<a href="./fenglang/">封狼居胥图鉴<small>历史资料　›</small></a>';
   document.body.append(tools);
-  byId("northTools").onclick = () => tools.showModal();
+  const keepPage = () =>
+    document.documentElement.hasAttribute("data-embedded") ||
+    window.northTemporary || navigator.onLine === false;
+  const home = document.createElement("a");
+  home.href = "./#guide";
+  home.textContent = "返回首页";
+  tools.append(home);
+  tools.setAttribute("aria-labelledby", "northToolTitle");
+  const toolTitle = tools.querySelector("b");
+  toolTitle.id = "northToolTitle";
+  function openTools(stagesOnly = false) {
+    toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
+    for (const link of tools.querySelectorAll("a")) {
+      const id = link.dataset.stage;
+      link.hidden = link === home
+        ? !stagesOnly
+        : stagesOnly && (!id || !id.startsWith("chapter") && id !== "opening-simulator");
+    }
+    tools.showModal();
+    tools.scrollTop = 0;
+  }
+  byId("northTools").onclick = () => openTools();
+  // Use the workspace's own session-aware tab actions. Keep real links for
+  // open-in-new-tab and for browsers without the workspace controls.
+  function stageButton(id) {
+    if (!Object.hasOwn(stages, id)) return;
+    if (id.startsWith("chapter"))
+      return document.querySelector('#calcMenu [data-chapter="' + id + '"]');
+    return byId({
+      "opening-simulator": "tabSim",
+      land9: "tabLand9",
+      upgrades: "tabUpgrades",
+    }[id]);
+  }
+  function changeStage(id, button) {
+    if (tools.open) tools.close();
+    const active = () => document.documentElement.dataset.activeTool;
+    if (active() === id) return;
+    const running = document.querySelector(
+      "#toolMount #calculate:disabled, #toolMount #c13Calculate:disabled",
+    );
+    if (!running) button.click();
+    const banner = document.querySelector(".north-banner");
+    if (active() !== id) {
+      // A concurrent edit can veto a save. Don't follow the link and
+      // discard the current fields or leave the address on the wrong tab.
+      const url = new URL(location.href);
+      if (url.searchParams.get("tool") !== active()) {
+        url.searchParams.set("tool", active());
+        try { history.replaceState(history.state, "", url); } catch {}
+      }
+      let notice = banner.querySelector(".north-switch-error");
+      if (!notice) {
+        notice = document.createElement("strong");
+        notice.className = "north-temporary north-switch-error";
+        notice.setAttribute("role", "alert");
+        banner.append(notice);
+      }
+      notice.textContent = running
+        ? "正在规划，请等结果出来或停止规划后再切换。"
+        : "当前内容未保存，已保留在本页。请在「会话」中查看原因或另存副本后再切换。";
+      notice.toggleAttribute("data-running", !!running);
+    }
+    const title = banner.querySelector("h1");
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener("click", (e) => {
+    if (
+      e.defaultPrevented || e.button || e.ctrlKey || e.metaKey ||
+      e.shiftKey || e.altKey
+    ) return;
+    if (keepPage() && e.target.closest("a.north-brand, a.north-next:not([data-stage])")) {
+      e.preventDefault();
+      openTools(true);
+      return;
+    }
+    const link = e.target.closest(".north-tools a[data-stage], a.north-next[data-stage]");
+    if (!link || link.target || link.hasAttribute("download")) return;
+    const id = link.dataset.stage;
+    const button = stageButton(id);
+    if (!button) return;
+    e.preventDefault();
+    changeStage(id, button);
+  });
+  window.addEventListener("popstate", () => {
+    const id = new URL(location.href).searchParams.get("tool");
+    const button = stageButton(id);
+    if (button && document.documentElement.dataset.activeTool !== id)
+      changeStage(id, button);
+  });
   byId("northHelp").onclick = () => {
     const simulatorHelp = document.querySelector(
       ".opening-simulator #help-open",
@@ -96,6 +187,10 @@
   let first = true;
   window.northGuide = (id, session) => {
     dispose();
+    for (const link of tools.querySelectorAll("[data-stage]")) {
+      if (link.dataset.stage === id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
     const mount = byId("toolMount"),
       shell = mount.parentElement;
     // Older WeChat WebViews ignore the :has(.date-clock) grid rule.
@@ -106,6 +201,14 @@
     first = false;
     const controller = new AbortController(),
       { signal } = controller;
+    // Old WebViews accept the options object but ignore its signal. Explicitly
+    // detach handlers on elements that survive switching between chapters.
+    function listen(target, event, handler) {
+      target.addEventListener(event, handler);
+      signal.addEventListener("abort", () =>
+        target.removeEventListener?.(event, handler),
+      );
+    }
     const nodes = [];
     const make = (tag, name, html, after = false) => {
       const node = document.createElement(tag);
@@ -124,7 +227,7 @@
     const [title, subtitle, detail, next] = stages[id];
     document.title = title + " · 2A北境";
     const nextLink = next
-      ? '<a class="north-next" href="./opening.html?tool=' +
+      ? '<a class="north-next" data-stage="' + next + '" href="./opening.html?tool=' +
         next +
         '">下一阶段 · ' +
         stages[next][1] +
@@ -146,8 +249,9 @@
       const warning = document.createElement("strong");
       warning.className = "north-temporary";
       warning.setAttribute("role", "status");
-      warning.textContent =
-        "浏览器无法保存进度。仍可计算，离开前请截图保存结果。";
+      warning.textContent = window.northTemporary
+        ? "进度仅在本页暂存，可用工具箱切换。刷新或离开前请截图保存。"
+        : "浏览器无法保存进度。仍可计算，离开前请截图保存结果。";
       banner.append(warning);
     };
     let blocked = false;
@@ -198,8 +302,8 @@
           note.textContent +=
             "屯田上限 20 次，刷新前至少用掉 " + excess + " 次可避免损失。";
       };
-      mount.addEventListener("change", explain, { signal });
-      mount.addEventListener("input", explain, { signal });
+      listen(mount, "change", explain);
+      listen(mount, "input", explain);
       explain();
     }
     if (id === "land9") {
@@ -274,7 +378,7 @@
     const key = "north:steps:1:" + session + ":" + id;
     let restored = {};
     try {
-      restored = JSON.parse(localStorage.getItem(key)) || {};
+      restored = JSON.parse((window.northTemporary || localStorage).getItem(key)) || {};
     } catch {}
     const finished = new Set(
       Array.isArray(restored?.done) ? restored.done : [],
@@ -367,7 +471,7 @@
     };
     const persist = () => {
       try {
-        localStorage.setItem(
+        (window.northTemporary || localStorage).setItem(
           key,
           JSON.stringify({ at: current, previousStep, done: [...finished] }),
         );
@@ -478,7 +582,7 @@
         strip.focus({ preventScroll: true });
       }
     };
-    compact.addEventListener("change", () => show(current, false), { signal });
+    listen(compact, "change", () => show(current, false));
     nav.onclick = (e) => {
       const b = e.target.closest("button");
       if (b) {
@@ -503,6 +607,7 @@
       if (current === "规划结果" && renderedState === "stale")
         show(previousStep);
       else if (i > 0) show(names()[i - 1]);
+      else if (keepPage()) openTools(true);
       else location.href = "./#guide";
     };
     // Reuse the chapter validator's field references, including those inside
@@ -608,7 +713,8 @@
       },
       { capture: true, signal },
     );
-    mount.addEventListener(
+    listen(
+      mount,
       "keydown",
       (e) => {
         if (
@@ -623,7 +729,6 @@
           forward.click();
         }
       },
-      { signal },
     );
     submit.addEventListener(
       "click",
@@ -643,6 +748,8 @@
     );
     const sync = () => {
       if (signal.aborted) return;
+      if (!submit.disabled)
+        banner.querySelector(".north-switch-error[data-running]")?.remove();
       syncJumps();
       const state = planState();
       if (waiting && !submit.disabled) {

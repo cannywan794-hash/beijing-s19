@@ -626,8 +626,14 @@ body:before,
   padding-block: 10px;
 }
 .north-tools {
-  width: min(440px, 92vw);
-  padding: 14px 24px 20px;
+  box-sizing: border-box;
+  width: 92vw;
+  max-width: 440px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 12px;
   margin: auto;
   color: var(--ink);
 }
@@ -641,15 +647,40 @@ body:before,
 .north-tools a {
   color: inherit;
   border-top: 1px solid var(--hair);
-  padding: 14px 0;
+  padding: 14px 10px;
   text-decoration: none;
+}
+.north-tools a[hidden] {
+  display: none;
+}
+.north-tools form {
+  position: sticky;
+  top: 0;
+  padding: 6px 0 6px 10px;
+  margin: 0;
+  background: var(--surface);
+}
+.north-tools a[aria-current="page"] {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+  font-weight: 650;
+  border-radius: 8px;
+}
+.north-tools a[aria-current="page"] small {
+  color: inherit;
 }
 .north-tools small {
   color: var(--muted);
 }
 .north-tools button {
+  width: 44px;
+  height: 44px;
   font-size: 24px;
   padding: 0 6px;
+}
+@media (max-width: 375px) {
+  .north-tools a { font-size: 14px; padding-inline: 6px; }
+  .north-tools small { font-size: 12px; }
 }
 .north-tools::backdrop {
   background: #1d26257d;
