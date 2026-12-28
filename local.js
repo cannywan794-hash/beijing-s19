@@ -110,6 +110,13 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
+  const basicWoodIron = () => !input.openingOrders && input.outerMode !== "manual" &&
+    input.militaryMode === "WI" && input.levels.palace === 6 &&
+    !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
+    !input.boxes?.some(Boolean) && !input.claimed?.length &&
+    !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
+    !input.flexCurrent && !input.flexNext && !input.seasonalEvents?.length &&
+    !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
   if (result.day === 1 && (result.supplyRevision ?? 0) < 2 && input?.start < input?.morning &&
       input.levels?.palace < 7) {
     const hours = (input.morning - input.start) / 3600000;
@@ -120,18 +127,14 @@ window.northArmyOutdated = (result, input) => {
       const gap = projected[1] - projected[0];
       if (!result.supplyRevision && ["WI", "auto"].includes(input.militaryMode) &&
           Math.abs(gap) >= 120000) return true;
-      if (gap >= 120000 && input.militaryMode === "WI" && input.levels.palace === 6 &&
-          !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
-          !input.boxes?.some(Boolean) && !input.claimed?.length &&
-          !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
-          !input.flexCurrent && !input.flexNext && !input.seasonalEvents?.length &&
-          !input.incomeEvents?.length && !input.review && !input.reviewLandCount) return true;
+      if (gap >= 120000 && basicWoodIron()) return true;
     }
   }
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
       input.start < input.morning && input.levels?.palace < 7)
-    return (result.militaryRevision ?? 0) < 4;
+    return (result.militaryRevision ?? 0) < 4 ||
+      (!result.refined && basicWoodIron() && (result.militaryRevision ?? 0) < 5);
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
@@ -2755,6 +2758,24 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
+    } else if (opening?.[id] && ["research", "researchFree", "researchOption"].includes(result.openingComparison?.mixed)) {
+      const { mixed, at, delta } = result.openingComparison;
+      const primaryResearch = mixed !== "researchOption";
+      const tech = primaryResearch !== freeOpening;
+      const alternative = mixed === "research" ? "铁匠铺优先" : "自由安排";
+      const other = freeOpening ? result.routes[id] : opening[id];
+      const gain = Math.round(delta ? delta[id] * (freeOpening ? -1 : 1) :
+        other.comparisonExact - r.comparisonExact);
+      const balance = gain ? (gain > 0 ? "多 " : "少 ") +
+        Math.abs(gain).toLocaleString("zh-CN") + " 资源" : "结余相同";
+      routeSwitch(
+        "data-opening-toggle", "useFreeOpening",
+        (freeOpening ? "返回" : "对比") + (tech ? alternative : "科技优先"),
+        "按" + dateLabel(at) + " 结算，切换后" + balance + "。三条路线一起切换，军屯仍是木＋铁。",
+        tech ? "科技优先 · 先升多谋、勇武、神速" : alternative + " · 木铁军屯",
+        [["第11章", r.chapter11At, other.chapter11At], ["第12章", r.chapter12At, other.chapter12At],
+          ["外城完成", r.end, other.end]],
+      );
     } else if (opening?.[id] && result.openingComparison?.mixed === "millFirst") {
       const base = result.routes.rest, alternate = opening.rest;
       const { at, delta } = result.openingComparison;

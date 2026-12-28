@@ -1444,6 +1444,7 @@ body:before,
   }
   .north-result #toolMount h2,
   .north-result #toolMount summary,
+  .north-result .north-route-switch,
   .north-result #toolMount .timeline {
     scroll-margin-top: 60px;
   }
