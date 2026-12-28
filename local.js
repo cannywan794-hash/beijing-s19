@@ -11,6 +11,74 @@ const openingLabels = {
   square: "晚升石工，早学方圆阵",
   wood: "晚升石工，早升木工",
 };
+function openingTrialPanel(root, trials, orders, time) {
+  const { day, rest } = trials;
+  if (!day?.length || !rest?.length) return;
+  const panel = document.createElement("details");
+  panel.className = "north-opening-trial";
+  panel.innerHTML =
+    '<summary>首晚试算 · ' + day.length * rest.length + ' 种组合</summary>' +
+    '<div class="north-orders"><p>默认先看较早过章的顺序。试算不会改动当前路线。</p>' +
+    '<label>最高收益与最速过章<select data-trial-day></select></label>' +
+    '<label>拒绝熬夜<select data-trial-rest></select></label>' +
+    '<label>拒绝熬夜 · 前四块外城地<select data-trial-wood></select></label>' +
+    '<div class="north-trial-grid" aria-live="polite"></div>' +
+    '<button type="button" data-apply-opening>按这组安排重新规划</button></div>';
+  const [normal, night, plot] = panel.querySelectorAll("select");
+  const grid = panel.querySelector(".north-trial-grid");
+  const apply = panel.querySelector("button");
+  for (const [select, rows, current] of [[normal, day, orders?.day], [night, rest, orders?.rest]]) {
+    for (const key of new Set(rows.map(row => row.order)))
+      select.add(new Option(openingLabels[key], key, false, key === current));
+  }
+  function plots(wood) {
+    plot.options.length = 0;
+    for (const row of rest.filter(r => r.order === night.value).sort((a,b) => a.wood - b.wood))
+      plot.add(new Option(row.wood ? "第 " + row.wood + " 块木材，其余石料" : "四块石料",
+        row.wood, false, row.wood === wood));
+  }
+  function preview() {
+    const i = day.findIndex(r => r.order === normal.value);
+    const j = rest.findIndex(r => r.order === night.value && r.wood === Number(plot.value));
+    const a = day[i], b = rest[j];
+    grid.textContent = "";
+    const row = (...cells) => {
+      for (const value of cells) {
+        const cell = document.createElement("span");
+        cell.textContent = value;
+        grid.append(cell);
+      }
+    };
+    const milestones = [["第11章","chapter11At"],["第12章","chapter12At"],["外城完成","end"]];
+    const date = time(a.end).slice(0, 5);
+    const sameDay = milestones.every(([,key]) => [a, b].every(r => time(r[key]).startsWith(date)));
+    const clock = t => sameDay ? time(t).slice(-5) : time(t);
+    row(sameDay ? date : "进度", "收益 / 最速", "拒绝熬夜");
+    for (const [label, key] of milestones) row(label, clock(a[key]), clock(b[key]));
+    row("总结余", a.values[j].toLocaleString("zh-CN"), b.values[i].toLocaleString("zh-CN"));
+    const note = document.createElement("small");
+    note.textContent = "结算至 " + clock(Math.max(a.end, b.end)) + "，含未用补给。";
+    grid.append(note);
+    apply.disabled = orders?.day === a.order && orders?.rest === b.order && orders.wood === b.wood;
+    apply.textContent = apply.disabled ? "已采用这组安排" : "按这组安排重新规划";
+  }
+  plots(orders?.rest === night.value ? orders.wood : rest[0].wood);
+  preview();
+  panel.oninput = e => e.stopPropagation();
+  panel.onchange = e => {
+    e.stopPropagation();
+    if (root.dataset.state === "stale" || e.target.disabled) return;
+    if (e.target === night) plots(Number(plot.value));
+    preview();
+  };
+  apply.onclick = () => {
+    if (apply.disabled || root.dataset.state === "stale" || !root.contains(panel)) return;
+    root.dispatchEvent(new CustomEvent("north:apply-orders", { bubbles: true,
+      detail: { day: normal.value, rest: night.value, wood: Number(plot.value) } }));
+  };
+  return panel;
+}
+
 window.northOpeningFields = () => {
   const field = (id, title, values) =>
     '<label for="' + id + '">' + title + '</label><select id="' + id + '">' +
@@ -520,7 +588,7 @@ window.northRefineError = (root, error) => {
 const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
 const routeControls =
-  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-mill button, .north-mill input";
+  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -2368,6 +2436,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     box.append(button, hint);
     hero.querySelector(".offline-note").before(box);
   }
+  const trial = day === 1 && result.openingTrials &&
+    openingTrialPanel(root, result.openingTrials, result.openingOrders, time);
   const write = (key) => {
     const preview = day === 2 && key === "investment" &&
       (result.previewPlan === "preview" ? result.advice :
@@ -3127,6 +3197,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       );
     }
     const orders = day === 1 && result.openingOrders;
+    if (trial && !preview) hero?.querySelector(".time-cards")?.after(trial);
     if (orders && !preview) {
       const card = document.createElement("div");
       card.className = "north-order-result";

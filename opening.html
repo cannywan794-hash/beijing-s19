@@ -3,23 +3,7 @@
   data-opening-web
   data-calculator-variant="assistant-sanmou"
   data-theme="light"
-><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>2A北境 · S19 开荒指引</title><link rel="icon" href="./seal.svg" /><style>body{background:#f7f3eb;color:#233e37}#startup{text-align:center;padding:18vh 12px}#startup a{display:inline-block;padding:12px}</style></head><body class="has-sessions loading"><section id="startup" role="status">
-  <small>2A北境 · 决水下邳</small>
-  <b>S19 开荒指引</b>
-  <p>正在加载规划器…</p>
-  <noscript>
-    <style>
-      #startup p {
-        display: none;
-      }
-    </style>
-    <div>请开启 JavaScript 后重新加载规划器。</div>
-  </noscript>
-  <a href="./#guide">切换阶段</a>
-  <a id="reload" href="">重新加载</a>
-  <a id="otherMode" href="./mobile.html">打开手机兼容版</a>
-</section>
-<style>
+><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>2A北境 · S19 开荒指引</title><link rel="icon" href="./seal.svg" /><style>#startup{text-align:center;padding-top:14vh}#startup a{display:inline-block;padding:12px}</style></head><body class="has-sessions loading"><section id="startup" role="status"><b>2A北境 · S19 开荒指引</b><p>正在加载规划器…</p><noscript>请开启 JavaScript 后重新加载规划器。</noscript><a href="./#guide">切换阶段</a><a id="reload" href="">重新加载</a><a id="otherMode" href="./mobile.html">打开手机兼容版</a></section><script>(function(a,t){a.search=(t?"tool="+encodeURIComponent(t):"")+(a.pathname.endsWith("/opening.html")?"&standard=1":"")})(document.getElementById("otherMode"),new URLSearchParams(location.search).get("tool"))</script><style>
   body.loading {
     background: #f7f3eb;
     margin: 0;
@@ -46,14 +30,8 @@
     z-index: 20000;
   }
   #startup b {
-    font: bold 27px/1.6 serif;
-    letter-spacing: 0.08em;
-  }
-  #startup small {
-    display: block;
-    color: #a33c2a;
-    letter-spacing: 0.19em;
-    margin-bottom: 10px;
+    font: bold 22px/1.6 serif;
+    letter-spacing: 0.04em;
   }
   #startup p {
     margin: 20px auto 30px;
@@ -102,8 +80,7 @@
     user-select: text;
   }
   #loadReport span { display: block; font-size: 14px; }
-</style>
-<script>
+</style><script>
   (function () {
     var panel = document.getElementById("startup");
     var message = panel.querySelector("p");
@@ -118,7 +95,7 @@
     var refresh = retry.searchParams.has("retry");
     var reload = document.getElementById("reload");
     var otherMode = document.getElementById("otherMode");
-    var target = new URL(otherMode.href);
+    var target = new URL(otherMode.getAttribute("href"), document.baseURI);
     var tool = retry.searchParams.get("tool");
     if (tool) target.searchParams.set("tool", tool);
     var embedded = document.documentElement.hasAttribute("data-embedded");
@@ -335,6 +312,6 @@
           );
         }
       } catch {}
-    </script><script>startPlanner("./mobile.css?v=03c80e206558", "./assets/browser-plan.js?v=f94bb772cafb")</script>
+    </script><script>startPlanner("./mobile.css?v=2399b5174328", "./assets/browser-plan.js?v=bd8bfa6ff00c")</script>
   <script>function registerOffline(){try{if(!("serviceWorker"in navigator)||!/^https?:$/.test(location.protocol)||!location.pathname.startsWith("/beijing-s19/"))return;navigator.serviceWorker.register("/beijing-s19/offline.js",{scope:"/beijing-s19/",updateViaCache:"none"}).then(async function(e){var o;const t=document.getElementById("offlineStatus");!t||(await navigator.serviceWorker.ready).scope!==e.scope||(t.textContent="\u5F00\u8352\u89C4\u5212\u548C\u67E5\u8868\u5DE5\u5177\u5DF2\u53EF\u79BB\u7EBF\u4F7F\u7528",t.hidden=!!t.closest(".north-tools")&&((o=document.getElementById("northToolTitle"))==null?void 0:o.textContent)==="\u5207\u6362\u9636\u6BB5")}).catch(function(){})}catch{}}window.addEventListener("load",function(){try{let n=function(){clearTimeout(e),e=setTimeout(registerOffline,12e3)};var t=n;if(!document.getElementById("welcome")||!/MicroMessenger/i.test(navigator.userAgent)||!navigator.serviceWorker||navigator.serviceWorker.controller)return registerOffline();var e;window.addEventListener("pagehide",function(){clearTimeout(e)}),window.addEventListener("pageshow",function(o){o.persisted&&n()}),n()}catch{}},{once:!0});
 </script></body></html>

@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-10489a1b42f9";
+  const version = "S19-b18903b489f6";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -876,6 +876,18 @@
         });
         listen(mount, "change", updateOrders);
         listen(mount, "input", updateOrders);
+        listen(mount, "north:apply-orders", e => {
+          if (orders.hidden || submit.disabled || planState() !== "current") return;
+          const choice = e.detail;
+          if (!choice || !Number.isInteger(choice.wood) || choice.wood < 0 || choice.wood > 4 ||
+              ![...day.options].some(o => o.value === choice.day && o.value !== "auto") ||
+              ![...rest.options].some(o => o.value === choice.rest && o.value !== "auto")) return;
+          day.value = choice.day;
+          rest.value = choice.rest;
+          wood.value = String(choice.wood);
+          day.dispatchEvent(new Event("change", { bubbles: true }));
+          submit.click();
+        });
         listen(mount, "north:orders", () => {
           if (!orders.hidden) reveal(day);
           else reveal(byId("militaryMode"));
