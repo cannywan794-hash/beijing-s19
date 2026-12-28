@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-c9dd1174d93f";
+  const version = "S19-b21d93d3507f";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -855,6 +855,33 @@
       note.className = "north-morning";
       note.setAttribute("role", "status");
       const farms = byId("firstFarmOptions");
+      const orders = byId("northOpening");
+      if (orders) {
+        const day = byId("openingDay"), rest = byId("openingRest"), wood = byId("openingWood");
+        const reset = orders.querySelector("[data-auto-opening]");
+        const updateOrders = () => {
+          orders.hidden = farms.hidden || byId("career").value !== "store" ||
+            byId("militaryMode").value !== "WI" || Number(byId("militaryCount").value) !== 2 ||
+            Number(byId("lv_palace").value) !== 6 || !byId("goosePriority").checked;
+          byId("openingPlot").hidden = rest.value === "auto";
+          const active = day.value !== "auto" || rest.value !== "auto";
+          orders.querySelector("summary small").textContent = active ? "已指定顺序" : "自动安排";
+          reset.hidden = !active;
+        };
+        listen(reset, "click", () => {
+          day.value = rest.value = "auto";
+          wood.value = "0";
+          day.dispatchEvent(new Event("change", { bubbles: true }));
+          day.focus({ preventScroll: true });
+        });
+        listen(mount, "change", updateOrders);
+        listen(mount, "input", updateOrders);
+        listen(mount, "north:orders", () => {
+          if (!orders.hidden) reveal(day);
+          else reveal(byId("militaryMode"));
+        });
+        updateOrders();
+      }
       const countLabel = mount.querySelector('label[for="farmCount"]');
       farms.closest("article").append(note);
       nodes.push(note);

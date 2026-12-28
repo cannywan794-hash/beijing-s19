@@ -1,4 +1,40 @@
 "use strict";
+// The original form saves all fields with an id. Render the optional orders
+// before restoring the session, and omit them when the army choice changes.
+const openingLabels = {
+  auto: "自动安排",
+  forge: "铁匠铺优先",
+  batch: "铁匠铺优先，分批升科技",
+  quarry: "先升石工所，再升磨坊",
+  lateMill: "石工所优先，磨坊最后",
+  research: "先升多谋、勇武、神速",
+  square: "晚升石工，早学方圆阵",
+  wood: "晚升石工，早升木工",
+};
+window.northOpeningFields = () => {
+  const field = (id, title, values) =>
+    '<label for="' + id + '">' + title + '</label><select id="' + id + '">' +
+    values.map(k => '<option value="' + k + '">' + openingLabels[k] + '</option>').join("") +
+    '</select>';
+  return '<details id="northOpening" class="compact-details" hidden>' +
+    '<summary>首晚安排<small>自动安排</small></summary><div class="north-orders">' +
+    field("openingDay", "最高收益与最速过章", ["auto","forge","batch","quarry","lateMill","research"]) +
+    field("openingRest", "拒绝熬夜", ["auto","forge","quarry","research","square","wood"]) +
+    '<div id="openingPlot" hidden><label for="openingWood">拒绝熬夜 · 前四块外城地</label>' +
+    '<select id="openingWood"><option value="0">四块石料</option>' +
+    [1,2,3,4].map(n => '<option value="' + n + '">第 ' + n + ' 块木材，其余石料</option>').join("") +
+    '</select></div><p>00:00 后休息到 07:00。指定顺序会限制自动搜索，可能晚过章。</p>' +
+    '<button type="button" class="secondary" data-auto-opening>恢复自动安排</button></div></details>';
+};
+window.northOpeningInput = input => {
+  if (input.start >= input.morning || input.levels.palace !== 6 ||
+      input.career !== "store" || input.militaryCount !== 2 || input.militaryMode !== "WI" ||
+      input.goosePriority === false || input.review || input.reviewLandCount) return {};
+  const get = id => document.getElementById(id).value;
+  const day = get("openingDay"), rest = get("openingRest");
+  if (day === "auto" && rest === "auto") return {};
+  return { openingOrders: { day, rest, wood: rest === "auto" ? 0 : Number(get("openingWood")) } };
+};
 // Keep one in-flight or decoded copy per asset. A failed dynamic import
 // can stay rejected in the browser's module cache until the URL changes.
 (() => {
@@ -463,7 +499,7 @@ window.northRefineError = (root, error) => {
 const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
 const routeControls =
-  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
+  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -2868,12 +2904,34 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         heading,
       );
     }
+    const orders = day === 1 && result.openingOrders;
+    if (orders && !preview) {
+      const card = document.createElement("div");
+      card.className = "north-order-result";
+      const label = document.createElement("b");
+      label.textContent = "首晚安排 · " + openingLabels[id === "rest" ? orders.rest : orders.day];
+      const note = document.createElement("small");
+      note.textContent = id === "rest" && orders.rest !== "auto"
+        ? "00:00 后休息到 07:00。前四块外城地" +
+          (orders.wood ? "第 " + orders.wood + " 块选木材，其余选石料。" : "均选石料。")
+        : "按所选顺序进行对比，改为自动安排可搜索其他升级顺序。";
+      const edit = document.createElement("button");
+      edit.className = "secondary";
+      edit.type = "button";
+      edit.dataset.editOrders = "";
+      edit.textContent = "调整首晚安排";
+      edit.onclick = () => root.dispatchEvent(new Event("north:orders", { bubbles: true }));
+      card.append(label, note, edit);
+      hero?.querySelector(".time-cards")?.after(card);
+    }
     if (!preview) hero?.insertAdjacentHTML(
       "beforeend",
       '<div class="offline-refine"><small>已比较 ' +
         Number(candidates) +
         " 个候选方案 · 本地估算，未证明最优</small>" +
-        (counterpart || result.refined
+        (orders && orders.day !== "auto" && orders.rest !== "auto"
+          ? "<small>两种作息均已指定顺序</small>"
+          : counterpart || result.refined
           ? "<small>" + (result.refined ? "已完成扩展搜索" : "初次规划") +
             (result.dailyChecks && !r.ranking ? " · 跨日军屯试算 " + Number(result.dailyChecks) + " 次" : "") + "</small>"
           : '<button type="button" class="secondary" data-local-more>继续优化</button><small role="status" data-refine-status></small>') +
