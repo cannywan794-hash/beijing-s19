@@ -1434,6 +1434,53 @@ body:before,
   }
 }
 
+#workspaceShell #incomeSummary .north-income-batch {
+  margin: 12px 0;
+  line-height: 1.55;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#workspaceShell #incomeSummary .north-income-batch strong {
+  display: block;
+  padding: 5px 9px;
+  color: var(--verd);
+  border-left: 3px solid var(--verd);
+  background: rgba(65, 119, 104, 0.08);
+}
+#workspaceShell #incomeSummary [data-income] {
+  display: grid;
+  grid-template-columns: minmax(4em, 32%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 2px;
+}
+#workspaceShell #incomeSummary [data-income] + [data-income] {
+  border-top: 1px solid var(--hair);
+}
+#workspaceShell #incomeSummary [data-income] > span:first-child {
+  color: var(--ink-2);
+}
+#workspaceShell #incomeSummary [data-income] > span:last-child {
+  text-align: right;
+}
+#workspaceShell #incomeSummary [data-income] span span {
+  display: inline-block;
+}
+#workspaceShell #incomeSummary [data-income] small,
+#workspaceShell #incomeSummary [data-income="fenglang"] span span {
+  display: block;
+}
+#workspaceShell #incomeSummary [data-income] small {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 420px) {
+  #workspaceShell #incomeSummary :is([data-income="fenglang"], [data-income="grain"]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
 #workspaceShell .north-gain {
   margin: 12px 0;
   padding: 12px;

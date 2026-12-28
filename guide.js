@@ -1441,6 +1441,12 @@ window.northReceipts = (root, day) => {
   function group(current, clockId, flexId, prefix) {
     const flex = byId(flexId);
     const fixed = (first ? [0, 1, 2] : ["W", "I", "S"]).map((k) => byId(prefix + k));
+    if (daily) {
+      for (const input of [flex, ...fixed]) {
+        input.step = "0.0001";
+        input.inputMode = "decimal";
+      }
+    }
     let body = flex.closest(".detail-body, .income-season, details");
     if (body.tagName === "DETAILS") {
       const content = document.createElement("div");
@@ -1466,7 +1472,7 @@ window.northReceipts = (root, day) => {
     const tip = document.createElement("p");
     tip.className = "north-gain-note";
     tip.textContent = daily
-      ? "每天重复，时间留空按 07:00。只计当前时刻之后的收入。"
+      ? "每天重复，留空按 07:00。只计算当前时间之后的收入。可分配资源每 0.1 万兑换一份，未用额度在 07:00 清零。"
       : "时间留空按 07:00。每天 07:00 换日，凌晨到账算在前一天。";
     if (daily) body.querySelector(".income-caption")?.remove();
     const message = document.createElement("p");
@@ -1632,6 +1638,71 @@ window.northDaily = (events, receipts, start, end, label) => {
     });
   }
   return events.sort((a, b) => a.t - b.t);
+};
+
+// Only the preview is limited to one cycle. The planner still receives
+// every day of the original schedule, including multiple grants per minute.
+window.northDailyPreview = (byId, start, reset, events, time, boxes) => {
+  const forecast = byId("incomeSummary");
+  const isSeason = (e) => e.key === "season" || e.key === "season-flexible";
+  const expedition = events.find((e) => e.key === "fenglang");
+  const schedule = events.filter((e) => {
+    if (e.id === "current-military" || e.t <= start) return false;
+    if (isSeason(e)) return e.t <= start + 1440;
+    return e.key === "fenglang" ? e === expedition : e.t === reset;
+  });
+  const early = schedule.find((e) => isSeason(e) && e.t < reset);
+  byId("incomeHeading").textContent = early ? "每日补给" : time(reset) + " 起 · 每日补给";
+  byId("incomeDateNotice").textContent = early
+    ? "赛季资源从" + time(early.t) + " 开始到账，其他补给从" + time(reset) + " 开始。当天剩余军屯填上方。"
+    : "刷新前的剩余军屯填上方。切换开服日后，请核对下一次补给时间。";
+  if (!schedule.length) {
+    forecast.textContent = "未安排次日补给。";
+    return;
+  }
+  const list = document.createDocumentFragment();
+  const amount = (n) => (n / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 4 }) + "万";
+  function text(parent, tag, value) {
+    const el = document.createElement(tag);
+    el.textContent = value;
+    parent.append(el);
+    return el;
+  }
+  if (schedule.some(isSeason))
+    text(list, "p", "赛季资源只列未来 24 小时，后续每天按相同时刻到账。");
+  let last, group;
+  for (const e of schedule) {
+    if (e.t !== last) {
+      last = e.t;
+      group = document.createElement("div");
+      group.className = "north-income-batch";
+      group.dataset.minute = String(e.t);
+      text(group, "strong", time(e.t));
+      list.append(group);
+    }
+    const row = document.createElement("div");
+    row.dataset.income = e.key;
+    const label = isSeason(e)
+      ? (e.type === "fixed" ? "赛季固定" : "赛季可分配")
+      : e.source.replace(/^第.+?天/, "");
+    text(row, "span", label);
+    const detail = text(row, "span", "");
+    if (e.key === "military" && (e.mode === "auto" || e.mode === "exclude")) {
+      text(detail, "span", e.count + " 次，共 " + amount(e.count * e.unit));
+      text(detail, "small", e.mode === "exclude" ? "智能分配，排除木铁" : "智能分配");
+    } else if (e.type === "fixed") {
+      if (e.amount.every(n => n === e.amount[0]))
+        detail.textContent = "木铁石各 " + amount(e.amount[0]);
+      else {
+        const parts = e.amount.map((n, k) => n ? "木铁石"[k] + amount(n) : "").filter(Boolean);
+        parts.forEach((v, k) => text(detail, "span", v + (k < parts.length - 1 ? "、" : "")));
+      }
+    } else if (e.type === "flexible") detail.textContent = amount(e.amount);
+    else if (e.type === "farms") detail.textContent = e.count + " 次";
+    else for (const box of boxes(e).split("、")) text(detail, "span", box);
+    group.append(row);
+  }
+  forecast.replaceChildren(list);
 };
 
 window.northGains = (season) => {
