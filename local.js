@@ -1207,7 +1207,89 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       panel.querySelector("[data-rank-army]")?.focus({ preventScroll: true });
     };
     group.append(button);
+    const original = routes.ranking.ranking.breakdown;
+    const alternative = armyOption.ranking.breakdown;
+    if (original && alternative && original.landGain === alternative.landGain) {
+      const byName = split => new Map(split.items.map(item => [item.name, item]));
+      const from = byName(original), to = byName(alternative);
+      const changes = document.createElement("details");
+      changes.className = "north-rank-changes";
+      const label = document.createElement("summary");
+      label.textContent = "备选的 " + extra + " 点从哪里来？";
+      changes.append(label);
+      const list = document.createElement("dl");
+      list.setAttribute("aria-label", "默认与备选的目标等级及繁荣差额");
+      let total = 0;
+      for (const name of new Set([...from.keys(), ...to.keys()])) {
+        const a = from.get(name), b = to.get(name);
+        const delta = (b?.gain ?? 0) - (a?.gain ?? 0);
+        if (!delta) continue;
+        total += delta;
+        const term = document.createElement("dt");
+        term.textContent = name;
+        const levels = document.createElement("dd");
+        levels.textContent = (a?.to ?? b.from) + " → " + (b?.to ?? a.from) + " 级";
+        const points = document.createElement("dd");
+        points.textContent = (delta > 0 ? "+" : "") + delta;
+        if (delta < 0) points.className = "is-loss";
+        list.append(term, levels, points);
+      }
+      const hint = document.createElement("small");
+      hint.textContent = "目标等级从左到右为默认、备选。";
+      changes.append(hint, list);
+      if (total === extra) group.append(changes);
+    }
     summary.querySelector("details").before(group);
+  }
+  function rankingBreakdown(split, open) {
+    const box = document.createElement("details");
+    box.className = "north-rank-split";
+    box.open = open;
+    const summary = document.createElement("summary");
+    box.append(summary);
+    const list = (label, items) => {
+      if (!items.length) return;
+      const dl = document.createElement("dl");
+      dl.setAttribute("aria-label", label);
+      for (const item of items) {
+        const name = document.createElement("dt");
+        name.textContent = item.name;
+        const levels = document.createElement("dd");
+        levels.textContent = item.from != null ? item.from + " → " + item.to + " 级"
+          : item.count ? item.count + " 块" : "";
+        const points = document.createElement("dd");
+        points.textContent = "+" + item.gain;
+        dl.append(name, levels, points);
+      }
+      box.append(dl);
+    };
+    if (split.land) {
+      box.classList.add("north-chapter-score");
+      for (const [label, points] of [
+        ["章节与土地", split.landGain], ["科技", split.technology], ["建筑", split.construction],
+      ]) {
+        const col = document.createElement("span");
+        col.textContent = label;
+        const score = document.createElement("b");
+        score.textContent = "+" + points.toLocaleString("zh-CN");
+        col.append(score);
+        summary.append(col);
+      }
+      list("章节与土地繁荣", split.land);
+    } else {
+      summary.textContent = "科技 +" + split.technology + " · 建筑 +" + split.construction;
+    }
+    list("科技繁荣", split.items.filter(item => item.tech));
+    list("建筑繁荣", split.items.filter(item => !item.tech));
+    if (split.land) {
+      const hint = document.createElement("p");
+      hint.textContent = split.prerequisite
+        ? "科技和建筑已含过章与资源地达标所需的 " + split.prerequisite.toLocaleString("zh-CN") + " 点，前置升级只计一次。"
+        : "只计起算后新增的繁荣。";
+      if (split.land.length) hint.textContent += "章节与土地按样例估算。";
+      box.append(hint);
+    }
+    return box;
   }
   function rankingDetail(r) {
     const rank = r.ranking;
@@ -2319,6 +2401,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       .join("，");
     const fourth = day === 4 && dayFourView({ ...result, routes }, input);
     const detailsOpen = !!panel.querySelector(".economy-details[open]");
+    const scoreOpen = !!panel.querySelector(".north-rank-split[open]");
+    const changesOpen = !!panel.querySelector(".north-rank-changes[open]");
     comparisonRows = undefined;
     panel.innerHTML = fourth
       ? ui.day4(fourth, input, {
@@ -2340,7 +2424,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }));
       }
     }
-    if (r.ranking && armyOption) rankingArmy(hero, r);
+    if (r.ranking && armyOption) {
+      rankingArmy(hero, r);
+      if (changesOpen) hero?.querySelector(".north-rank-changes")?.setAttribute("open", "");
+    }
+    if (day === 3 && r.ranking?.breakdown && r.ranking.gain) {
+      const score = hero?.querySelector("[data-ranking-summary] .ranking-gain");
+      score?.closest("p")?.after(rankingBreakdown(r.ranking.breakdown, scoreOpen));
+    }
     const picker = hero?.querySelector(".route-actions");
     if (picker) {
       picker.setAttribute("role", "group");
@@ -2382,30 +2473,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             : "");
         detail.append(score);
         const split = r.ranking.breakdown;
-        if (split?.items?.length) {
-          const breakdown = document.createElement("details");
-          breakdown.className = "north-rank-split";
-          const summary = document.createElement("summary");
-          summary.textContent = "科技 +" + split.technology + " · 建筑 +" + split.construction;
-          breakdown.append(summary);
-          for (const tech of [true, false]) {
-            const items = split.items.filter((item) => item.tech === tech);
-            if (!items.length) continue;
-            const list = document.createElement("dl");
-            list.setAttribute("aria-label", tech ? "科技繁荣" : "建筑繁荣");
-            for (const item of items) {
-              const name = document.createElement("dt");
-              name.textContent = item.name;
-              const levels = document.createElement("dd");
-              levels.textContent = item.from + " → " + item.to + " 级";
-              const points = document.createElement("dd");
-              points.textContent = "+" + item.gain;
-              list.append(name, levels, points);
-            }
-            breakdown.append(list);
-          }
-          detail.append(breakdown);
-        }
+        if (split?.items?.length) detail.append(rankingBreakdown(split, scoreOpen));
         detail.append(balance, scope, timeline);
         hero.replaceChildren(title, picker, detail);
         card.remove();

@@ -40,7 +40,8 @@
   cursor: pointer;
   font-weight: 600;
 }
-.north-rank-split dl {
+.north-rank-split dl,
+.north-rank-changes dl {
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 6px 10px;
@@ -49,13 +50,46 @@
   border-top: 1px solid var(--hair-strong);
   color: var(--ink-2);
 }
-.north-rank-split dd {
+.north-rank-split dd,
+.north-rank-changes dd {
   margin: 0;
   text-align: right;
 }
-.north-rank-split dd + dd {
+.north-rank-split dd + dd,
+.north-rank-changes dd + dd {
   color: var(--verd);
   font-weight: 600;
+}
+.north-chapter-score {
+  border: 1px solid var(--hair-strong);
+  border-radius: 8px;
+  margin: 10px 0;
+  background: var(--sunken);
+}
+.north-chapter-score > summary {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr auto;
+  align-items: center;
+  padding: 10px 5px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.north-chapter-score > summary::-webkit-details-marker { display: none; }
+.north-chapter-score > summary span + span { border-left: 1px solid var(--hair-strong); }
+.north-chapter-score > summary b {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.north-chapter-score dl { grid-template-columns: minmax(0, 1fr) auto auto; }
+.north-chapter-score dt { overflow-wrap: anywhere; }
+.north-chapter-score p {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--hair-strong);
+  color: var(--ink-2);
+  font-size: 13px;
 }
 .north-rank-balance {
   display: grid;
@@ -99,6 +133,28 @@
   margin-top: 8px;
   min-height: 44px;
 }
+.north-rank-army .north-rank-changes {
+  margin-top: 8px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.north-rank-changes summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--verd);
+  cursor: pointer;
+}
+.north-rank-changes dl {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 8px 0 0;
+  gap: 4px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.north-rank-changes dd.is-loss { color: var(--cinnabar); }
+.north-rank-changes small { display: block; margin-bottom: 6px; }
 .north-troop-gate {
   display: grid;
   gap: 4px;
@@ -159,6 +215,8 @@
   font-weight: 650;
 }
 .north-rank-result summary::after,
+.north-rank-changes summary::after,
+.north-chapter-score > summary::after,
 #levelResult .north-land-times summary::after {
   content: "";
   width: 7px;
@@ -169,6 +227,8 @@
   margin: 0 5px 4px;
 }
 .north-rank-result details[open] > summary::after,
+.north-rank-changes[open] summary::after,
+.north-chapter-score[open] > summary::after,
 #levelResult .north-land-times[open] summary::after {
   transform: rotate(225deg);
   margin: 4px 5px 0;
