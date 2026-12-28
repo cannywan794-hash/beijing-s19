@@ -1952,6 +1952,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           if (n === 11 && input.reviewLandCount >= 4) continue;
           pair("第" + n + "章", a.marks?.[n], b.marks?.[n]);
         }
+        const describeArmy = counts =>
+          counts?.map((n, i) => n ? "木铁石"[i] + n : "").join("");
         if (day === 4) {
           const draws = (input.events ?? []).filter(e =>
             e.key === "military" && e.count && e.t >= input.start &&
@@ -1962,10 +1964,21 @@ window.localRender = (root, result, input, selected, troopChecks) => {
               // An amount after completion belongs to the settlement only.
               if (draw.t > route.end) return "已达标";
               const counts = route.choice?.byEvent?.[draw.id ?? String(draw.t)];
-              return counts?.map((n, i) => n ? "木铁石"[i] + n : "").join("");
+              return describeArmy(counts);
             };
             const old = split(a), next = split(b);
             if (old && next && old !== next) line("军屯", old, next, time(draw.t));
+          }
+        } else {
+          // Use the actual payouts. The preview in the form may contain
+          // a different distribution, or an already expired harvest.
+          const batches = route => new Map(route.timeline
+            .filter(e => e.kind === "income" && e.title.startsWith("军屯 · "))
+            .map(e => [e.t, describeArmy(e.amount.map(n => n / 103500))]));
+          const upcoming = batches(b);
+          for (const [at, old] of batches(a)) {
+            const next = upcoming.get(at);
+            if (next && next !== old) line("军屯", old, next, stamp(at));
           }
         }
         if (!result.partial && !counterpart.partial) {
@@ -1979,13 +1992,39 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             ? "优化后" + (minutes < 0 ? "提前 " : "晚 ") + duration + "达标。"
             : "两套方案达标时间相同。";
         }
-        if (comparisonAt === previous.comparisonAt) {
-          const balance = route => Math.round(route.comparisonExact ?? route.comparisonValue);
-          if (Number.isFinite(balance(a)) && Number.isFinite(balance(b)))
-            line("结余资源", balance(a).toLocaleString("zh-CN"), balance(b).toLocaleString("zh-CN"));
-        } else {
-          const times = result.refined ? [previous.comparisonAt, comparisonAt] : [comparisonAt, previous.comparisonAt];
-          if (times[0] !== a.end || times[1] !== b.end) pair("结算", ...times);
+        const times = result.refined ? [previous.comparisonAt, comparisonAt] : [comparisonAt, previous.comparisonAt];
+        const until = Math.max(...times);
+        const different = times[0] !== times[1];
+        const minutes = (t) => (until - t) / (day === 4 ? 1 : 60000);
+        const balance = (route, at) => {
+          if (!different) return Math.round(route.comparisonExact ?? route.comparisonValue);
+          const report = route.comparison;
+          if (result.partial || counterpart.partial || result.unconfirmed ||
+              counterpart.unconfirmed || !route.ledgerVerified ||
+              report?.asOf !== at || !Number.isFinite(route.comparisonExact)) return;
+          const extra = minutes(at);
+          if (!extra) return Math.round(route.comparisonExact);
+          if (!Number.isInteger(extra) || !(report.productionMinutes >= extra) ||
+              report.finalProduction?.length !== 3) return;
+          // Extend only the displayed total. Keep the two ledgers, unused
+          // supplies, route times and saved sessions at their own cutoffs.
+          const gain = report.finalProduction.reduce((n, rate) => n + rate * extra / 60, 0);
+          return Math.round(route.comparisonExact + gain);
+        };
+        const left = balance(a, times[0]), right = balance(b, times[1]);
+        if (different && (times[0] !== a.end || times[1] !== b.end))
+          pair("结算", ...times);
+        if (Number.isFinite(left) && Number.isFinite(right)) {
+          const number = n => n.toLocaleString("zh-CN");
+          line("结余资源", number(left), number(right), different ? stamp(until) : undefined);
+          if (different) {
+            const first = times[0] < times[1] ? 0 : 1;
+            note.textContent += (first ? "优化后方案" : "原方案") +
+              "补计 " + minutes(times[first]) + " 分钟产量。";
+          }
+          note.textContent += left === right ? "两套方案结余相同。" :
+            "优化后结余" + (right > left ? "多 " : "少 ") + number(Math.abs(right - left)) + "。";
+        } else if (different) {
           note.textContent += "结算时间不同，资源总数不能直接比较。";
         }
       }
