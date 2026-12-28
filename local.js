@@ -69,7 +69,8 @@ window.northArmyOutdated = (result, input) => {
     if (!input.acquiredOuter?.some(Boolean) && lv?.palace >= 7 && lv.warehouse >= 7 &&
         lv.forge >= 1 && lv.barracks >= 7 && lv.barracks < 10 &&
         ["might", "intelligence", "defence", "speed"].every(k => lv[k] >= 3))
-      return !result.barracksReview;
+      return !result.barracksReview ||
+        (input.farmCount > 0 && input.farmCount < 5 && result.barracksRevision !== 2);
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
@@ -1484,6 +1485,22 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   }
   // Use the same rows and column order as the shared route summary. Narrow
   // screens need one date or one resource per cell, including on tab changes.
+  function plotSequence(route) {
+    return route.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"))
+      .map(e => "木铁石"[e.production.findIndex(n => n > 0)]).filter(Boolean);
+  }
+  function plotGroups(names) {
+    const groups = [];
+    for (const name of names) {
+      if (groups.at(-1)?.name === name) groups.at(-1).count++;
+      else groups.push({ name, count: 1 });
+    }
+    return groups;
+  }
+  function compactPlots(names) {
+    return plotGroups(names).map(({ name, count }) =>
+      count >= 3 ? name + "×" + count : name.repeat(count)).join("");
+  }
   let comparisonRows;
   function detailTable(open) {
     const details = panel.querySelector(".economy-details");
@@ -1527,12 +1544,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         Number.isFinite(row.milestones?.[label]) ? ui.date(row.milestones[label]) : null);
     if (!milestones.size) add("过章", row => ui.date(row.chapterAt));
     add("达标", row => ui.date(row.readyAt));
+    if (result.barracksReview) {
+      add("前4块", row => compactPlots(row.plots.slice(0, 4)));
+      add("后5块", row => compactPlots(row.plots.slice(4)));
+    }
     for (const [i, label] of ["木材", "铁矿", "石料"].entries())
       add(label, row => row.economy.stock[i], true);
     add("未用补给", row => row.economy.poolValue, true);
     add("合计", row => row.economy.wealth, true);
     table.classList.add("north-balances");
-    table.createCaption().textContent = "结算库存与未用补给（万）";
+    table.createCaption().textContent = result.barracksReview
+      ? "过章、外城顺序与结余（万）" : "结算库存与未用补给（万）";
     const descriptions = details.querySelector(".route-descriptions");
     if (descriptions) details.append(descriptions);
     const note = document.createElement("p");
@@ -1598,6 +1620,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     for (const [name, row] of Object.entries(
       day === 1 ? (table?.rows ?? {}) : {},
     )) {
+      if (result.barracksReview) row.plots = plotSequence(values[name]);
       const stamps = Object.entries(values[name].marks).map(([n, t]) => [
         n,
         n === "11" && input.reviewLandCount >= 4 ? null : t,
@@ -2363,28 +2386,18 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     }
     if (day === 1 && hero && !r.completeReview) {
       if (input.reviewLandCount === 4 || result.barracksReview) {
-        const spent = [0, 0, 0], plots = [];
-        for (const event of r.timeline) {
+        const spent = [0, 0, 0], plots = plotSequence(r);
+        for (const event of r.timeline)
           if (event.pool === "屯田") spent[event.resource] += event.count;
-          if (event.kind !== "yield" || !event.title.startsWith("外城")) continue;
-          const name = "木铁石"[event.production.findIndex(n => n > 0)];
-          if (!name) continue;
-          plots.push(name);
-        }
         const summary = document.createElement("section");
         summary.className = "north-review-plots";
         const title = document.createElement("strong");
         title.textContent = dateLabel(r.end) + " 完成外城开发";
         summary.append(title);
         const batch = (label, names) => {
-          const groups = [];
-          for (const name of names) {
-            if (groups.at(-1)?.name === name) groups.at(-1).count++;
-            else groups.push({ name, count: 1 });
-          }
           const land = document.createElement("span");
           land.append(label + "　");
-          groups.forEach((p, i) => {
+          plotGroups(names).forEach((p, i) => {
             const item = document.createElement("span");
             item.textContent = p.name + " " + p.count + " 块";
             if (i) land.append(" → ");
