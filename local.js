@@ -80,7 +80,9 @@ window.northArmyOutdated = (result, input) => {
       input?.milFarm3 > 0 &&
       ((result.militaryRevision ?? 0) < 2 ||
         (((result.militaryRevision ?? 0) < 5 ||
-          (result.militaryRevision === 5 &&
+          ((result.militaryRevision === 5 ||
+            (result.militaryRevision === 6 && !result.fasterAlignment &&
+             result.routes?.fastest?.comparisonValue === result.routes?.yield?.comparisonValue)) &&
             result.alternative?.chapter14At < result.routes?.fastest?.chapter14At)) &&
           !result.partial &&
           input.career === "store" &&
@@ -270,12 +272,14 @@ window.localRender = (root, result, input, selected) => {
     alternate &&
     alternate.chapter14At < result.routes.fastest.chapter14At;
   const quick = day === 2 && useAlternate && result.quickComparison;
+  const stoneTable = earlierBarracks && result.stoneComparison;
+  const stone = useAlternate && stoneTable;
   const improved = (day === 4 || day === 3) && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
   const opening = day === 1 && result.openingAlternatives;
   const freeOpening = Boolean(opening && result.useFreeOpening);
   const freeTable = freeOpening && result.openingComparison;
-  const comparisonAt = freeTable?.at ?? quick?.at ?? result.comparisonAt;
+  const comparisonAt = stone?.at ?? freeTable?.at ?? quick?.at ?? result.comparisonAt;
   const manual = freeTable ? freeTable.manual : result.manualComparison;
   const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
@@ -283,6 +287,7 @@ window.localRender = (root, result, input, selected) => {
     ...(freeOpening ? opening : {}),
     ...(useAlternate ? { fastest: alternate } : {}),
     ...(useInvestment ? improved : {}),
+    ...(stone ? stone.routes : {}),
   };
   if (quick)
     for (const id of ["yield", "rest"]) {
@@ -1897,6 +1902,18 @@ window.localRender = (root, result, input, selected) => {
           "　" +
           changeTime(result.routes.fastest.end, alternate.end),
       );
+    } else if (stoneTable && id !== "fastest") {
+      routeSwitch(
+        "data-local-alt",
+        "useAlternate",
+        stone ? "恢复智能军屯" : "对比双石军屯",
+        stone
+          ? "三条路线都按每天军屯两次石料计算。恢复后按 " +
+            clock(result.comparisonAt) + " 结算。"
+          : "每天军屯两次石料，最速路线优先过第14章。三条路线按 " +
+            clock(stoneTable.at) + " 结算。",
+        stone ? "双石军屯 · 优先第14章" : "智能军屯 · 优先第15章",
+      );
     } else if (id === "fastest" && earlierBarracks) {
       const current = routes.fastest;
       if (useAlternate && earlyPair) {
@@ -1925,7 +1942,10 @@ window.localRender = (root, result, input, selected) => {
           changeTime(current.chapterAt, other.chapterAt) +
           "。全部达标 " +
           changeTime(current.end, other.end) +
-          "。",
+          "。" + (stoneTable
+            ? (stone ? "恢复智能军屯，" : "两天都军屯双石，") +
+              "三条路线改按 " + clock(stone ? result.comparisonAt : stoneTable.at) + " 结算。"
+            : ""),
         useAlternate ? "当前优先升军营，先过第14章" : "当前优先过第15章",
       );
     } else if (id === "fastest" && other) {
@@ -1999,7 +2019,7 @@ window.localRender = (root, result, input, selected) => {
             (useInvestment && !improved[id]
               ? " 当前对比采用本地备选收益。"
               : "") +
-            (alternate && id !== "fastest"
+            (alternate && !stoneTable && id !== "fastest"
               ? useAlternate
                 ? " 当前对比使用最速过章的备选顺序。"
                 : day === 2

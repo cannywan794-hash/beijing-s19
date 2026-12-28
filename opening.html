@@ -146,10 +146,11 @@
         panel.parentNode.removeChild(panel);
         // Refresh only once. Keep the current chapter and any navigation
         // changes made while opening a saved session.
-        if (refresh) {
+        if (refresh || retry.searchParams.get("offline") === "1") {
           try {
             var current = new URL(location.href);
             current.searchParams.delete("retry");
+            current.searchParams.delete("offline");
             history.replaceState(history.state, "", current.href);
           } catch {}
         }
@@ -252,6 +253,6 @@
           );
         }
       } catch {}
-    </script><script>startPlanner("./mobile.css?v=95c6d4cacbbc", "./assets/browser-plan.js?v=ed9084f038f7")</script>
+    </script><script>startPlanner("./mobile.css?v=95c6d4cacbbc", "./assets/browser-plan.js?v=7f6294375da8")</script>
   <script>function registerOffline(){try{if(!("serviceWorker"in navigator)||!location.pathname.startsWith("/beijing-s19/"))return;navigator.serviceWorker.register("/beijing-s19/offline.js",{scope:"/beijing-s19/",updateViaCache:"none"}).then(async function(e){const t=document.getElementById("offlineStatus");!t||(await navigator.serviceWorker.ready).scope!==e.scope||(t.textContent="\u5F00\u8352\u89C4\u5212\u548C\u67E5\u8868\u5DE5\u5177\u5DF2\u53EF\u79BB\u7EBF\u4F7F\u7528",t.hidden=!1)}).catch(function(){})}catch{}}window.addEventListener("load",function(){try{let n=function(){clearTimeout(e),e=setTimeout(registerOffline,12e3)};var t=n;if(!document.getElementById("welcome")||!/MicroMessenger/i.test(navigator.userAgent)||!navigator.serviceWorker||navigator.serviceWorker.controller)return registerOffline();var e;window.addEventListener("pagehide",function(){clearTimeout(e)}),window.addEventListener("pageshow",function(r){r.persisted&&n()}),n()}catch{}},{once:!0});
 </script></body></html>
