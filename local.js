@@ -214,7 +214,7 @@ window.northRefineError = (root, error) => {
     : "优化未完成，原方案已保留。" + (error.message || "请重试。");
 };
 const routeControls =
-  "[data-economic-route], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
+  "[data-economic-route], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -860,11 +860,50 @@ window.localRender = (root, result, input, selected) => {
       },
     });
   }
-  function chapter13(r, key, table) {
+  function chapterAdvice(advice, preview, novice) {
+    if (!advice) return "";
+    const clock = t => ui.date(t).split(" ")[1];
+    const offers = preview ? [preview] : [advice, advice.extra].filter(Boolean);
+    const cards = offers.map(offer => {
+      const { route, level, baseLevel, gain, kind, minutes, until } = offer;
+      const at = clock(route.chapterAt);
+      const late = Math.ceil((route.chapterAt - limit) / 60000);
+      const remaining = Math.floor((novice - route.chapterAt) / 60000);
+      const title = preview ? "建议路线" : late > 0 ? "放宽安全时间" : "按时方案";
+      const details = [];
+      const grain = route.timeline.find(e => e.title === "五谷丰登" && e.t >= reference);
+      if (grain && kind === "rescue") details.push(clock(grain.t) + " 开五谷");
+      const army = route.choice.military.map((n, i) =>
+        n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、");
+      if (army && (kind === "rescue" ||
+          route.choice.military.some((n, i) => n !== routes.yield.choice.military[i])))
+        details.push("军屯" + army);
+      if (level !== baseLevel)
+        details.push((input.start < reference ? "次日" : "过章时") +
+          "第二石工所 " + baseLevel + " → " + level + " 级");
+      const diff = gain === 0 ? "资源总量不变" :
+        (gain > 0 ? "多 " : "少 ") + Math.abs(gain).toLocaleString("zh-CN") + " 资源";
+      const delta = minutes < 0 ? "提前 " + -minutes : "晚 " + minutes;
+      const extra = offer === advice.extra;
+      const action = preview ? "返回原路线" :
+        advice.extra ? "查看 " + at + " 路线" : "查看建议路线";
+      return `<div class="north-route-switch offline-refine${late > 0 ? " north-late" : ""}"><div>
+        <strong>${title} · ${at} 过章</strong>
+        ${extra ? "<b>比按时方案多 " + (gain - advice.gain).toLocaleString("zh-CN") + " 资源</b>" : ""}
+        ${details.length ? "<small>" + details.map(s => "<span>" + s + "</span>").join("，") + "。</small>" : ""}
+        <small>${late > 0 ? "比安全时间晚 " + late + " 分钟，" : ""}距新手期结束还有 ${remaining} 分钟。</small>
+        <small>比原路线${delta} 分钟，<span>${diff}。</span></small>
+        <small>按 ${ui.date(until)} 结算，含未用补给。</small>
+        ${preview ? "<small>仅预览，原设置已保留。</small>" : ""}
+      </div><button type="button" class="secondary" data-preview-plan="${extra ? "previewExtra" : "preview"}">${action}</button></div>`;
+    });
+    return '<section id="c13Alternative" aria-label="过章建议">' + cards.join("") + "</section>";
+  }
+  function chapter13(r, key, table, preview) {
     const events = r.timeline;
     const before = r.start < reference;
     const stone = events
-      .filter((e) => e.key === "stone" && (!before || e.t < reference))
+      .filter((e) => e.key === "stone" && (before ? e.t < reference : e.t <= r.chapterAt))
       .at(-1);
     const grain = events.find(
       (e) => e.title === "五谷丰登" && e.t >= reference,
@@ -927,19 +966,22 @@ window.localRender = (root, result, input, selected) => {
             : "按已填补给和产量未找到过章方案。"),
       );
     let alert = "";
-    if (Number.isFinite(limit) && r.chapterAt > limit) {
+    if (r.chapterAt === novice && r.chapterAt === limit) {
+      alert = '<div id="c13DeadlineAlert" role="status"><strong>过章时新手期已结束</strong>' +
+        (canRush ? "<span>最速过章可在 " + dateLabel(routes.fastest.chapterAt) + " 完成。</span>" : "") + "</div>";
+    } else if (Number.isFinite(limit) && r.chapterAt > limit) {
       const fastest = routes.fastest?.chapterAt;
       const late = Math.ceil((r.chapterAt - limit) / 60000);
       const remaining = Math.floor((novice - r.chapterAt) / 60000);
       const clock = (t) => time(t).slice(-5);
       const title =
-        canRush && fastest > limit ? "安全时间无法达成" : "本路线晚于安全时间";
+        canRush && fastest > limit ? "按当前设置未找到按时方案" : "本路线晚于安全时间";
       const label = key === "ordinary" ? "最快" : "本路线";
       const details = [
         `设定 ${clock(limit)}，${label} ${clock(r.chapterAt)} 过章，晚 ${late} 分钟。`,
         remaining > 0
           ? `距新手期结束还有 ${remaining} 分钟。`
-          : "过章时已超出新手期。",
+          : r.chapterAt === novice ? "过章时恰好到新手期结束时间。" : "过章时已超出新手期。",
       ];
       if (canRush && fastest < r.chapterAt)
         details.push(`最快可于 ${clock(fastest)} 过章。`);
@@ -1102,13 +1144,17 @@ window.localRender = (root, result, input, selected) => {
     const reminder = pastExpedition
       ? "已到第三天 12:10，请把实际收到的远征奖励计入库存或剩余箱数。本次不会再发放预计蓝箱。"
       : "第三天 12:10 预计领取远征/封狼居胥奖励，按 400 个蓝箱（200 万资源）估算。领取后请按实际库存和剩余箱数重算。";
+    const advice = key === "investment" && result.advice;
+    const manualTip = result.manualComparison && advice?.kind !== "rescue"
+      ? ui.manual("chapter13", result.manualComparison, key, input) : "";
     return `<article class="card result-hero">
-      <div class="card-head"><h2>模拟结果</h2></div>
-      ${alert}
-      <section class="goal-block economic-comparison">${summary}${result.manualComparison ? ui.manual("chapter13", result.manualComparison, key, input) : ""}${tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : ""}</section>
+      <div class="card-head"><h2>${preview ? "建议路线预览" : "模拟结果"}</h2></div>
+      ${preview ? "" : alert + '<section class="goal-block economic-comparison">' + summary + manualTip +
+        (tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : "") + "</section>"}
+      ${chapterAdvice(advice, preview, novice)}
       <div class="time-cards">
         <div class="time-card"><span>第13章</span><strong>${dateLabel(r.chapterAt)}</strong><small data-result-date>${ui.date(r.chapterAt).split(" ")[0]}</small></div>
-        <div class="time-card"><span>${before ? "次日石工所" : "第二石工所"}</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) + "达成" : "保持当前等级"}</small></div>
+        <div class="time-card"><span>${before ? "次日石工所" : "过章时石工所"}</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) : "保持当前等级"}</small></div>
         <div class="time-card">${thirdCard}</div>
       </div></article>
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div>
@@ -1117,7 +1163,7 @@ window.localRender = (root, result, input, selected) => {
       </article>
       <article class="card"><div class="card-head"><h2>完整时间轴</h2></div><p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。</p><div class="timeline">${ui.timeline(ls, reference, 3, true)}</div></article>`;
   }
-  function common(r, key) {
+  function common(r, key, preview) {
     if (day === 1 && r.completeReview)
       return `<article class="card"><div class="card-head"><h2>第11、12章已完成</h2></div><section class="economic-comparison review-complete"><p>9 块新增外城地已计入当前产量，无需再安排操作。</p>${ui.controls(key)}</section></article>`;
     const values = {
@@ -1152,7 +1198,7 @@ window.localRender = (root, result, input, selected) => {
             };
           },
         });
-    if (day === 2) return chapter13(r, key, table);
+    if (day === 2) return chapter13(r, key, table, preview);
     if (day === 3 && table) {
       table.alignmentBeforeCutoff = comparisonAt <= limit;
       // An earlier chapter 14 can mean a later chapter 15. Display both
@@ -1519,11 +1565,14 @@ window.localRender = (root, result, input, selected) => {
     panel.querySelector(".timeline").before(box);
   }
   const write = (key) => {
+    const preview = day === 2 && key === "investment" &&
+      (result.previewPlan === "preview" ? result.advice :
+        result.previewPlan === "previewExtra" ? result.advice?.extra : undefined);
     const id = ids[key],
       base =
         id === "ranking" && armyOption && result.useRankingAlternative
           ? armyOption
-          : routes[id],
+          : preview?.route ?? routes[id],
       adjustable = day === 3 && !base.ranking && base.millWindow,
       r = adjustable ? millSchedule(base) : base,
       e = r.economy;
@@ -1552,7 +1601,7 @@ window.localRender = (root, result, input, selected) => {
           grouped: true,
           selected: key,
         })
-      : common(r, key);
+      : common(r, key, preview);
     const hero = panel.querySelector(".result-hero");
     if (earlierBarracks) {
       for (const label of panel.querySelectorAll("[data-route-summary] > span:first-child strong")) {
@@ -1682,6 +1731,20 @@ window.localRender = (root, result, input, selected) => {
       }
     }
     if (day === 2 && hero) {
+      for (const button of hero.querySelectorAll("[data-preview-plan]")) {
+        button.onclick = event => {
+          event.stopPropagation();
+          if (root.dataset.state === "stale") return;
+          const mode = button.dataset.previewPlan;
+          if (preview) delete result.previewPlan;
+          else result.previewPlan = mode;
+          write(key);
+          saveChoice();
+          const back = panel.querySelector('[data-preview-plan="' + mode + '"]');
+          back?.focus({ preventScroll: true });
+          back?.closest(".north-route-switch").scrollIntoView({ block: "center", behavior: "instant" });
+        };
+      }
       const schedule = creditSchedule(r.timeline);
       if (schedule) hero.querySelector(".time-cards")?.after(schedule);
     }
@@ -1995,7 +2058,7 @@ window.localRender = (root, result, input, selected) => {
         heading,
       );
     }
-    hero?.insertAdjacentHTML(
+    if (!preview) hero?.insertAdjacentHTML(
       "beforeend",
       '<div class="offline-refine"><small>已比较 ' +
         Number(candidates) +
@@ -2148,7 +2211,7 @@ window.localRender = (root, result, input, selected) => {
       ledgerSteps(r.timeline);
     if (!r.completeReview) panel.append(book);
     if (adjustable) millControls(base, r, key);
-    const fallback = !quick && result.contingencyRoute;
+    const fallback = !preview && !quick && result.contingencyRoute;
     if (
       day === 2 &&
       fallback?.timeline &&
