@@ -2424,11 +2424,42 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           list.append(label, value);
         }
         (hero.querySelector(".time-cards") ?? picker).after(list);
+        const flexible = fourth && events.filter(e =>
+          ["auto", "exclude"].includes(e.mode) && e.t <= r.end);
+        if (fourth && (result.dailyCoverage?.length || (!result.refined && flexible.length > 1))) {
+          const box = document.createElement("details");
+          box.className = "north-daily-search";
+          const summary = document.createElement("summary");
+          summary.textContent = result.refined ? "跨日军屯怎么选出的？" : "如何调整每天的军屯？";
+          box.append(summary);
+          if (result.dailyCoverage?.length) {
+            const labels = { fastest: "最速过章", yield: "最高收益", rest: "拒绝熬夜" };
+            box.append("按入选的升级顺序，分别调整达标前可用的军屯。以下次数不含原组合。");
+            const rows = document.createElement("ul");
+            for (const { routes, slots, width, total } of result.dailyCoverage) {
+              const row = document.createElement("li");
+              const label = document.createElement("span");
+              label.textContent = routes.map(key => labels[key]).join("、");
+              const note = document.createElement("b");
+              note.textContent = (width === slots ? slots + " 批全部组合"
+                : slots + " 批，每次调整连续 " + width + " 批") +
+                " · " + total.toLocaleString("zh-CN") + " 次";
+              row.append(label, note);
+              rows.append(row);
+            }
+            box.append(rows);
+          } else {
+            box.append("点「继续优化」可按天调整智能军屯，一起比较不同日期的木、铁、石分配。");
+          }
+          box.append("手选的组合保持不变。标为「仅结算」的军屯不用于本路线的升级。");
+          list.after(box);
+        }
       }
       if (fourth) {
         const schedule = creditSchedule(r.timeline);
         if (schedule)
           (
+            hero.querySelector(".north-daily-search") ??
             hero.querySelector(".north-harvest") ??
             hero.querySelector(".time-cards") ??
             picker
