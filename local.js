@@ -520,7 +520,7 @@ window.northRefineError = (root, error) => {
 const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
 const routeControls =
-  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-mill button, .north-mill input";
+  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -1241,6 +1241,50 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       },
     });
   }
+  // Compare actual receipts. A rescue search can choose a split that
+  // would be excluded by the current form, even in automatic mode.
+  function adviceSteps(offer) {
+    const steps = [];
+    const {route, kind} = offer;
+    const original = routes.yield;
+    const army = route.choice.military;
+    const sameArmy = army.every((n, i) => n === original.choice.military[i]);
+    if (army.some(Boolean) && (kind === "rescue" || !sameArmy)) {
+      const split = army.map((n, i) => n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、");
+      const conflict = input.militaryMode3 === "exclude" && army[0] && army[1];
+      const automatic = ["auto", "exclude"].includes(input.militaryMode3) && !conflict;
+      const change = conflict || (!sameArmy && !automatic);
+      const name = army.filter(Boolean).length === 1
+        ? ["木材", "铁矿", "石料"][army.findIndex(Boolean)]
+        : army.map((n, i) => n && "木铁石"[i]).filter(Boolean).join("＋");
+      steps.push({
+        label: "军屯",
+        text: conflict ? "已排除木铁，需改选「木＋铁」"
+          : change ? "改选「" + name + "」，" + split
+          : (automatic ? "智能分配 " : "保持 ") + split,
+        field: change ? "c13MilType3" : null,
+      });
+    }
+    if (input.career === "store" && input.grain3 !== "used") {
+      const grain = r => r.timeline.find(e => e.title === "五谷丰登" && e.t >= reference)?.t;
+      const at = grain(route);
+      if (kind === "rescue" || at !== grain(original)) {
+        const mode = at > route.chapterAt ? "after" : "now";
+        const change = at != null && ["now", "after"].includes(input.grain3) && mode !== input.grain3;
+        const when = mode === "after" ? "过章后 30 分钟" : "过章前";
+        steps.push({
+          label: "五谷",
+          text: at == null ? "不使用第三天五谷"
+            : (change ? "改为" : "") + when + "，" + time(at).slice(-5) + " 开",
+          field: change ? "c13Grain3" : null,
+        });
+      }
+    }
+    if (route.chapterAt > limit)
+      steps.push({ label: "安全时间", field: "c13Deadline",
+        text: "若接受推迟，可从 " + time(limit).slice(-5) + " 放宽到 " + time(route.chapterAt).slice(-5) });
+    return steps;
+  }
   function chapterAdvice(advice, preview, novice) {
     if (!advice) {
       const job = adviceJobs.get(result);
@@ -1262,22 +1306,16 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const clock = t => ui.date(t).split(" ")[1];
     const offers = preview ? [preview] : [advice, advice.extra].filter(Boolean);
     const cards = offers.map(offer => {
-      const { route, level, baseLevel, gain, kind, minutes, until } = offer;
+      const { route, level, baseLevel, gain, minutes, until } = offer;
       const at = clock(route.chapterAt);
       const late = Math.ceil((route.chapterAt - limit) / 60000);
       const remaining = Math.floor((novice - route.chapterAt) / 60000);
       const title = preview ? "建议路线" : late > 0 ? "放宽安全时间" : "按时方案";
-      const details = [];
-      const grain = route.timeline.find(e => e.title === "五谷丰登" && e.t >= reference);
-      if (grain && kind === "rescue") details.push(clock(grain.t) + " 开五谷");
-      const army = route.choice.military.map((n, i) =>
-        n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、");
-      if (army && (kind === "rescue" ||
-          route.choice.military.some((n, i) => n !== routes.yield.choice.military[i])))
-        details.push("军屯" + army);
+      const details = adviceSteps(offer);
       if (level !== baseLevel)
-        details.push((input.start < reference ? "次日" : "过章时") +
-          "第二石工所 " + baseLevel + " → " + level + " 级");
+        details.push({ label: "石工所②", text: (input.start < reference ? "次日" : "过章时") +
+          " " + level + " 级（原 " + baseLevel + " 级）" });
+      const checks = details.filter(s => s.field);
       const diff = gain === 0 ? "资源总量不变" :
         (gain > 0 ? "多 " : "少 ") + Math.abs(gain).toLocaleString("zh-CN") + " 资源";
       const delta = minutes < 0 ? "提前 " + -minutes : "晚 " + minutes;
@@ -1287,12 +1325,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       return `<div class="north-route-switch offline-refine${late > 0 ? " north-late" : ""}"><div>
         <strong>${title} · ${at} 过章</strong>
         ${extra ? "<b>比按时方案多 " + (gain - advice.gain).toLocaleString("zh-CN") + " 资源</b>" : ""}
-        ${details.length ? "<small>" + details.map(s => "<span>" + s + "</span>").join("，") + "。</small>" : ""}
+        ${details.length ? '<dl class="north-advice-actions" aria-label="建议操作">' +
+          details.map(s => '<dt>' + s.label + '</dt><dd' + (s.field ? ' class="north-advice-change"' : '') +
+            '>' + esc(s.text) + '</dd>').join("") + '</dl>' : ""}
         <small>${late > 0 ? "比安全时间晚 " + late + " 分钟，" : ""}距新手期结束还有 ${remaining} 分钟。</small>
         <small>比原路线${delta} 分钟，<span>${diff}。</span></small>
         <small>按 ${ui.date(until)} 结算，含未用补给。</small>
         ${preview ? "<small>仅预览，原设置已保留。</small>" : ""}
-      </div><button type="button" class="secondary" data-preview-plan="${extra ? "previewExtra" : "preview"}">${action}</button></div>`;
+      </div><div class="north-preview-actions">
+        ${preview && checks.length ? '<button type="button" class="secondary" data-advice-check>核对设置（' + checks.length + ' 项）</button>' : ""}
+        <button type="button" class="secondary" data-preview-plan="${extra ? "previewExtra" : "preview"}">${action}</button>
+      </div></div>`;
     });
     return '<section id="c13Alternative" aria-label="过章建议">' + cards.join("") + "</section>";
   }
@@ -2541,6 +2584,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     }
     if (day === 2 && hero) {
       const bindPreviews = () => {
+        const check = hero.querySelector("[data-advice-check]");
+        if (check && preview) check.onclick = event => {
+          event.stopPropagation();
+          if (root.dataset.state === "stale") return;
+          check.dispatchEvent(new CustomEvent("north:advice", {
+            bubbles: true, detail: adviceSteps(preview).filter(step => step.field),
+          }));
+        };
         for (const button of hero.querySelectorAll("[data-preview-plan]"))
           button.onclick = event => {
             event.stopPropagation();

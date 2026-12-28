@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-64bf1766a4ab";
+  const version = "S19-7c9a31f2ffb9";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1269,6 +1269,52 @@
       field.scrollIntoView({ block: "center" });
       field.focus({ preventScroll: true });
       return true;
+    }
+    // Preview actions only navigate. The user decides which original
+    // values to edit, using the form's normal save and stale-result logic.
+    if (id === "chapter13") {
+      const check = document.createElement("aside");
+      check.className = "north-advice-check";
+      check.innerHTML = '<strong></strong><span></span><div>' +
+        '<button type="button" class="secondary" data-check-back>返回预览</button>' +
+        '<button type="button" class="secondary" data-check-next>核对下一项</button></div>';
+      nodes.push(check);
+      const back = check.querySelector("[data-check-back]");
+      const nextItem = check.querySelector("[data-check-next]");
+      const clear = () => {
+        check.remove();
+        back.onclick = nextItem.onclick = null;
+      };
+      listen(submit, "click", clear);
+      listen(output, "north:choice", clear);
+      listen(output, "north:advice", event => {
+        const origin = event.target;
+        if (planState() !== "current" || !origin.matches("[data-advice-check]")) return;
+        const steps = event.detail;
+        function visit(index) {
+          const step = steps[index];
+          const field = byId(step.field);
+          const row = field?.closest(".field");
+          if (!row || field.disabled || !output.contains(origin)) return clear();
+          check.querySelector("strong").textContent =
+            "第 " + (index + 1) + " / " + steps.length + " 项 · 第三天" + step.label;
+          check.querySelector("span").textContent = step.text;
+          nextItem.hidden = index + 1 === steps.length;
+          nextItem.onclick = () => visit(index + 1);
+          row.before(check);
+          if (!reveal(field)) clear();
+        }
+        back.onclick = () => {
+          clear();
+          if (!output.contains(origin)) return;
+          if (!all) show("规划结果", false);
+          const target = origin.closest(".north-route-switch");
+          if (origin.disabled) target.tabIndex = -1;
+          (origin.disabled ? target : origin).focus({ preventScroll: true });
+          target.scrollIntoView({ block: "center", behavior: "instant" });
+        };
+        visit(0);
+      });
     }
     const linkedField = (a) => a?.hash && byId(a.hash.slice(1));
     summary?.addEventListener(

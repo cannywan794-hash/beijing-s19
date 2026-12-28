@@ -1626,6 +1626,39 @@ body:before,
 #c13Alternative .north-late {
   border-color: var(--cinnabar);
 }
+#c13Alternative .north-advice-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 8px 0;
+}
+.north-advice-actions dt { color: var(--ink-2); }
+.north-advice-actions dd { margin: 0; font-weight: 600; }
+.north-advice-change { color: var(--cinnabar); }
+.north-preview-actions,
+.north-advice-check {
+  display: grid;
+  gap: 6px;
+}
+.north-preview-actions button,
+.north-advice-check button {
+  min-height: 44px;
+}
+.north-advice-check {
+  grid-column: 1 / -1;
+  min-width: 0;
+  background: var(--sunken);
+  border-left: 3px solid var(--verd);
+  border-radius: 3px 8px 8px 3px;
+  padding: 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.north-advice-check strong { color: var(--verd); }
+.north-advice-check div { display: flex; flex-wrap: wrap; gap: 6px; }
+.north-advice-check button { flex: 1 0 auto; padding-inline: 8px; }
 #c13Alternative small span {
   display: inline-block;
 }
