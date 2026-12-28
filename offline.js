@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "emxQON2r1ZPfNCxCSjzuKV+LGaogCia6rLfu15TsWw0="], ["opening.html", "HyMrzJfWFgissp71SJc4YJsyCoRhvWHelEykX2BP8Ec="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b4c1396c631d", "tME5bGMd3ynJJrhCe8Vx1pP90M90CvaQBXjomho77Gw="], ["assets/browser-plan.js?v=b729e2c13418", "tyniwTQYs6ujEuSzNajO0OYo593VFoK4Qj+FcvJmsmM="], ["planner.worker.js?v=669711716e85", "ZpcRcW6FWa+BNhIhNz8JheIBeuOqzx1xC1mdCSfjviw="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "HjZxte2rgwUydk3CP4p/sSEN2/GdjKdvyLt7JxDN9Qk="]];
+var define_MANIFEST_default = [["index.html", "emxQON2r1ZPfNCxCSjzuKV+LGaogCia6rLfu15TsWw0="], ["opening.html", "jB0fE2ekEwVlv20S+y2Yzbbi/8o1f+AhuJTaHWfym4E="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b4c1396c631d", "tME5bGMd3ynJJrhCe8Vx1pP90M90CvaQBXjomho77Gw="], ["assets/browser-plan.js?v=b729e2c13418", "tyniwTQYs6ujEuSzNajO0OYo593VFoK4Qj+FcvJmsmM="], ["planner.worker.js?v=669711716e85", "ZpcRcW6FWa+BNhIhNz8JheIBeuOqzx1xC1mdCSfjviw="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "HjZxte2rgwUydk3CP4p/sSEN2/GdjKdvyLt7JxDN9Qk="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "fa5dabd7a373";
+const name = prefix + "0e241a96d319";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -112,11 +112,14 @@ async function mobilePage(request) {
     try {
       const decoder = new TextDecoder();
       let prefix2 = "";
-      while (prefix2.length < 1024) {
+      let remaining = 16 * 1024;
+      while (remaining > 0) {
         const { done, value } = await probe.read();
         if (done) break;
-        prefix2 += decoder.decode(value.subarray(0, 1024), { stream: true });
-        if (prefix2.includes('id="reload"')) return live;
+        const bytes = value.subarray(0, remaining);
+        remaining -= bytes.length;
+        prefix2 += decoder.decode(bytes, { stream: true });
+        if (prefix2.includes('<\/script><style id="north-inline-css">')) return live;
       }
     } finally {
       probe.cancel().catch(() => {
