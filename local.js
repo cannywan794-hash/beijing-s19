@@ -1352,12 +1352,80 @@ window.localRender = (root, result, input, selected) => {
       })
       .join("");
   }
+  // Only the mill payments move. The engine has checked that no other
+  // event, rate change or storage limit can intervene in this interval.
+  function millSchedule(base) {
+    const { first, last } = base.millWindow;
+    const start = base.timeline[first].t;
+    const end = base.timeline[last].t;
+    const at = base.millAt;
+    if (!Number.isInteger(at) || at <= start || at > end || (at - start) % 60000)
+      return base;
+    const timeline = base.timeline.map((event, i) => {
+      if (i < first || i >= last || event.t >= at) return event;
+      const hours = (at - event.t) / 3600000;
+      const stock = event.stock.map((v, j) => v + event.rate[j] * hours);
+      return { ...event, t: at, stock };
+    });
+    return { ...base, timeline };
+  }
+  function millControls(base, route, key) {
+    const { first, last } = base.millWindow;
+    const start = base.timeline[first].t;
+    const end = base.timeline[last].t;
+    const selected = route.timeline[first].t;
+    const steps = base.timeline.slice(first, last + 1);
+    const box = document.createElement("section");
+    box.className = "north-mill";
+    box.innerHTML =
+      '<strong>第二磨坊 · 可集中升级</strong>' +
+      '<p>首批可在 ' + dateLabel(start) + ' 至 ' + dateLabel(end) +
+      ' 之间操作。木铁石产量、过章时间和结算不变。</p>' +
+      '<label>首批时间 <output></output>' +
+      '<input type="range" min="0" step="1" aria-label="第二磨坊首批时间"></label>' +
+      '<div><button class="secondary" type="button" data-mill-apply>应用时间</button>' +
+      '<button class="secondary" type="button" data-mill-all></button></div>';
+    const field = box.querySelector("input");
+    const apply = box.querySelector("[data-mill-apply]");
+    const merge = box.querySelector("[data-mill-all]");
+    field.max = (end - start) / 60000;
+    field.value = (selected - start) / 60000;
+    const picked = () => start + Number(field.value) * 60000;
+    function preview() {
+      const at = picked();
+      const level = steps.findLast((e) => e.t <= at).level;
+      const count = new Set(steps.map((e) => Math.max(at, e.t))).size;
+      const label = dateLabel(at) + " 升至 " + level + " 级，共 " + count + " 批";
+      box.querySelector("output").textContent = label;
+      field.setAttribute("aria-valuetext", label);
+      apply.disabled = at === selected;
+    }
+    field.oninput = field.onchange = preview;
+    preview();
+    merge.textContent = selected === end ? "恢复分批" : "合为一批";
+    const change = (at, focus) => {
+      if (root.dataset.state === "stale") return;
+      if (at === start) delete base.millAt;
+      else base.millAt = at;
+      const ledgerOpen = panel.querySelector(".local-ledger")?.open;
+      write(key);
+      if (ledgerOpen) panel.querySelector(".local-ledger").open = true;
+      const control = panel.querySelector(".north-mill " + focus);
+      control.focus({ preventScroll: true });
+      control.closest(".north-mill").scrollIntoView({ block: "nearest" });
+    };
+    apply.onclick = () => change(picked(), "input");
+    merge.onclick = () => change(selected === end ? start : end, "[data-mill-all]");
+    panel.querySelector(".timeline").before(box);
+  }
   const write = (key) => {
     const id = ids[key],
-      r =
+      base =
         id === "ranking" && armyOption && result.useRankingAlternative
           ? armyOption
           : routes[id],
+      adjustable = day === 3 && !base.ranking && base.millWindow,
+      r = adjustable ? millSchedule(base) : base,
       e = r.economy;
     result.selectedRoute = id;
     if (day === 2)
@@ -1892,6 +1960,7 @@ window.localRender = (root, result, input, selected) => {
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r.timeline);
     if (!r.completeReview) panel.append(book);
+    if (adjustable) millControls(base, r, key);
     const fallback = !quick && result.contingencyRoute;
     if (
       day === 2 &&
