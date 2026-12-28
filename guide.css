@@ -86,6 +86,95 @@
   color: var(--verd);
   font-weight: 650;
 }
+#levelResult .north-land-times {
+  margin-top: 10px;
+  border: 0;
+  border-top: 1px solid var(--hair-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+#levelResult .north-land-times summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--verd);
+  font-weight: 650;
+}
+#levelResult .north-land-times summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+  margin: 0 5px 4px;
+}
+#levelResult .north-land-times[open] summary::after {
+  transform: rotate(225deg);
+  margin: 4px 5px 0;
+}
+#levelResult .north-level-picks {
+  display: flex;
+  gap: 6px;
+}
+#levelResult .north-land-times button {
+  margin: 0;
+  padding: 6px 10px;
+  min-height: 44px;
+  min-width: 48px;
+  width: auto;
+  border: 1px solid var(--verd-line);
+  border-radius: 6px;
+  background: var(--surface, #fffcf6);
+  color: var(--verd);
+  font-size: 14px;
+}
+#levelResult .north-level-picks button {
+  flex: 1;
+}
+#levelResult .north-level-picks [aria-pressed="true"] {
+  color: #fff;
+  background: #23544b;
+}
+#levelResult .north-level-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair-strong);
+}
+#levelResult .north-level-rows strong {
+  margin-right: 10px;
+}
+#levelResult .north-level-rows span {
+  display: inline-block;
+}
+#levelResult .north-level-rows small,
+#levelResult .north-land-times p {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#levelResult .north-land-times p {
+  margin-top: 10px;
+}
+#levelResult .north-level-rows small.north-level-sooner {
+  color: var(--verd);
+  font-weight: 650;
+}
+#levelResult .north-land-current {
+  min-width: 50px;
+  text-align: center;
+  color: var(--verd);
+  font-weight: 650;
+}
 .north-harvest {
   gap: 3px 8px;
   grid-template-columns: max-content minmax(0, 1fr);

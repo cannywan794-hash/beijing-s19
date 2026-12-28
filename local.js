@@ -128,11 +128,14 @@ window.northArmyOutdated = (result, input) => {
   );
 };
 // The requested level is independent of the two troop gates used by the planner.
-window.northLevelTimes = (box, start, result, gate, format) => {
+window.northLevelTimes = (box, input, result, gate, format, estimate) => {
+  const { start, battleLevel, targetLevel } = input;
   const list = document.createElement("dl");
   list.className = "north-troop-times";
+  const levels = new Set([targetLevel]);
   for (const barracks of [20, 21]) {
     const target = gate(barracks).minimumLevel;
+    levels.add(target);
     const { finish, reachable, reason } = result["ready" + barracks];
     const label = document.createElement("dt");
     const value = document.createElement("dd");
@@ -145,6 +148,91 @@ window.northLevelTimes = (box, start, result, gate, format) => {
     list.append(label, value);
   }
   box.append(list);
+  const targets = [...levels].filter(level => level > input.level).sort((a,b) => a-b);
+  if (!targets.length) return;
+  const details = document.createElement("details");
+  details.className = "north-land-times";
+  const add = (parent, tag, content) => {
+    const el = document.createElement(tag);
+    el.textContent = content;
+    parent.append(el);
+    return el;
+  };
+  add(details, "summary", "比较 9—12 级地的练级时间");
+  const controls = add(details, "div", "");
+  controls.className = "north-level-picks";
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "比较达标等级");
+  const rows = add(details, "div", "");
+  rows.className = "north-level-rows";
+  const card = box.closest("#levelCard");
+  function compare(target) {
+    rows.replaceChildren();
+    for (const button of controls.children)
+      button.setAttribute("aria-pressed", String(Number(button.dataset.goal) === target));
+    const lands = [9, 10, 11, 12];
+    const runs = lands.map(land => estimate({ ...input, battleLevel: land, targetLevel: target }));
+    const current = runs[lands.indexOf(battleLevel)];
+    for (const [index, run] of runs.entries()) {
+      const land = lands[index];
+      const row = add(rows, "div", "");
+      row.dataset.land = land;
+      const label = add(row, "div", "");
+      add(label, "strong", land + " 级地");
+      add(label, "span", run.reachable ? format(run.finish) : "无法达标");
+      add(label, "small", run.reachable
+        ? run.battles + " 场 · 等体力 " + Math.ceil(run.waitMinutes) + " 分钟"
+        : run.reason);
+      if (battleLevel === land) {
+        add(row, "span", "当前").className = "north-land-current";
+      } else if (run.reachable) {
+        if (current.reachable) {
+          const delta = run.finish - current.finish;
+          const minutes = Math.abs(delta);
+          const hours = Math.floor(minutes / 60);
+          const duration = [hours && hours + " 小时", minutes % 60 && (minutes % 60) + " 分"]
+            .filter(Boolean).join(" ");
+          const diff = add(label, "small", !delta ? "与当前同时达标" :
+            (delta < 0 ? "比当前早 " : "比当前晚 ") + duration);
+          diff.className = delta < 0 ? "north-level-sooner" : "north-level-later";
+        }
+        const use = add(row, "button", "选用");
+        use.type = "button";
+        use.setAttribute("aria-label", "改用 " + land + " 级地练级");
+        use.onclick = () => {
+          const field = card.querySelector("#lBattle");
+          field.value = String(land);
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+          card.querySelector("#calcLevel").click();
+          const next = box.querySelector(".north-land-times");
+          if (!next) return;
+          next.open = true;
+          next.querySelector('[data-goal="' + target + '"]')?.click();
+          next.querySelector("summary").focus({ preventScroll: true });
+        };
+      }
+    }
+  }
+  for (const level of targets) {
+    const pick = add(controls, "button", level + " 级");
+    pick.type = "button";
+    pick.dataset.goal = level;
+    pick.onclick = () => compare(level);
+  }
+  compare(targets.includes(targetLevel) ? targetLevel : targets[0]);
+  add(details, "p", "仅估算体力等待，不含行军和战斗耗时。选用土地会更新练级时间，不改目标等级。");
+  box.append(details);
+};
+// Restore from validated inputs with the current XP table. No rendered HTML,
+// selected comparison or duplicate result needs to be saved in the session.
+window.northRestoreLevel = (state, box, calculate) => {
+  if (!state?.fields) return;
+  const old = state.view;
+  const fromPlan = state.levelCalculated === undefined && !old?.resultDirty &&
+    old?.lastInput?.chapter === 16 && Number.isFinite(old.lastInput.ready20);
+  if (!fromPlan && state.levelCalculated !== true) return;
+  try { calculate(); }
+  catch { box.textContent = "请核对等级、经验和体力后重新计算。"; }
 };
 window.northLevelChange = (target, box) => {
   if (
@@ -152,6 +240,10 @@ window.northLevelChange = (target, box) => {
     ["sClock", "sDay", "sChapter"].includes(target?.id)
   )
     box.textContent = "参数已更改，请重新计算练级时间。";
+  // Neither the personal goal nor chapter 17's optional XP calculator
+  // contributes to the two barracks gates in the planning request.
+  return target?.id === "lTarget" ||
+    (!!target?.closest("#levelCard") && document.getElementById("sChapter")?.value === "17");
 };
 
 // If storage access is denied from the first read, use an isolated store for
