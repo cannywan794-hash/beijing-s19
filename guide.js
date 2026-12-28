@@ -183,6 +183,141 @@
       byId("sessionClose").click();
     else byId("sessionOpen").click();
   };
+  // Replay only on request. The simulator and planner have separate sessions,
+  // and inspecting an earlier battle does not replace the saved plan.
+  function simulation(second) {
+    const library = JSON.parse(
+      (window.northTemporary || localStorage).getItem("sanmou:web:sessions:simulator:v1"),
+    );
+    const session = library?.sessions.find((s) => s.id === library.lastActive);
+    const record = session?.pages["opening-simulator"]?.state;
+    if (!record) return { error: "还没有保存的推演，请先在工具箱打开「落地推演」。" };
+    const sim = window.OpeningSimulator;
+    if (record.ruleVersion !== sim.ruleVersion)
+      return { error: "推演规则版本不同，请先打开落地推演，核对并保存方案。" };
+    const { state } = sim.replay(record.plan);
+    const time = Math.max(state.time, record.cursorTime ?? state.time);
+    if (!Number.isInteger(time) || time < 0 || time >= 2880) throw Error("time");
+    const day = Math.floor(time / 1440);
+    if (second ? state.chapter !== 13 || day !== 1 : ![11, 12].includes(state.chapter))
+      return { error: "「" + session.name + "」当前为第" + (day + 1) + "天第" +
+        state.chapter + "章。请先在落地推演中推进到" +
+        (second ? "第二天第 13 章。" : "第 11 或 12 章。") };
+    const clock = [Math.floor(time / 60) % 24, time % 60]
+      .map((v) => String(v).padStart(2, "0")).join(":");
+    const rows = ["W", "I", "S"].map((kind) =>
+      Object.keys(state.lands).filter((k) => k.startsWith(kind))
+        .map((k) => state.lands[k]).sort((a, b) => b - a),
+    );
+    const lands = {};
+    let description;
+    if (!second && time >= 1440 + 420) {
+      description = "已过次日 07:00，只填时间和日期。请核对领奖后的库存。";
+    } else if (!second) {
+      rows.forEach((row, i) => { lands["firstFarmLevel" + i] = row[0]; });
+      description = "首日屯田取内城最高等级，木 " + rows[0][0] +
+        "、铁 " + rows[1][0] + "、石 " + rows[2][0] + "。";
+    } else if (rows.some((row, i) =>
+      row.length !== [5, 5, 4][i] || row.some((lv) => lv < 9 || lv > 12))) {
+      description = "内城木铁石未全部达到 9 级，只填时间和日期。请手动核对地况。";
+    } else {
+      rows.forEach((row, i) => {
+        for (const lv of [12, 11, 10, 9])
+          lands["c13Current" + "WIS"[i] + lv] = row.filter((x) => x === lv).length;
+      });
+      description = "当前内城等级\n" +
+        rows.map((row, i) => "木铁石"[i] + "　" + row.join(" · ")).join("\n");
+    }
+    return { name: session.name, chapter: state.chapter, day, clock, lands, description };
+  }
+  function shiftDate(date, offset) {
+    const value = Date.parse(date + "T00:00:00Z");
+    if (!Number.isFinite(value)) return "";
+    const result = new Date(value + offset * 86400000).toISOString().slice(0, 10);
+    return /^\d{4}-\d\d-\d\d$/.test(result) && !result.startsWith("0000") ? result : "";
+  }
+  function addSimulationReader(head, second, submit, signal, save) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "north-read";
+    button.textContent = "从推演填入";
+    head.append(button);
+    const status = document.createElement("p");
+    status.className = "field-note";
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    head.after(status);
+    const report = (message) => {
+      status.hidden = false;
+      status.textContent = message;
+    };
+    button.onclick = () => {
+      if (submit.disabled) return report("请先停止规划或等计算结束。");
+      let preview;
+      try { preview = simulation(second); }
+      catch { return report("无法读取推演，请先在落地推演中检查方案。"); }
+      if (preview.error) return report(preview.error);
+      const clock = byId(second ? "c13StartTime" : "start");
+      const date = document.querySelector('[data-date-for="' + clock.id + '"]');
+      const reset = byId(second ? "c13Day3Date" : "morningDate");
+      const dialog = document.createElement("dialog");
+      dialog.className = "north-transfer";
+      dialog.setAttribute("aria-labelledby", "northTransferTitle");
+      dialog.innerHTML =
+        '<h2 id="northTransferTitle">核对落地推演</h2><p></p>' +
+        '<label>开服首日<input type="date" required></label>' +
+        '<div aria-live="polite"></div><section></section>' +
+        '<p>确认后替换以上参数，保留库存、产量和任务进度。请按实际情况重新规划。</p>' +
+        '<footer><button type="button" autofocus>取消</button>' +
+        '<button type="button" class="north-next">确认填入</button></footer>';
+      const { name, chapter, day, clock: time, lands, description } = preview;
+      dialog.querySelector("p").textContent = "「" + name + "」 · 第 " + chapter + " 章 · 第 " + (day + 1) + " 天";
+      dialog.querySelector("section").textContent = description;
+      const start = dialog.querySelector("input");
+      const apply = dialog.querySelector(".north-next");
+      start.value = shiftDate(date.value, -day);
+      function refresh() {
+        const at = shiftDate(start.value, day);
+        const next = shiftDate(start.value, second ? 2 : 1);
+        apply.disabled = !at || !next || !start.validity.valid;
+        dialog.querySelector("div").textContent = apply.disabled ? "请核对开服日期。" :
+          "当前时间　" + at + " " + time + "\n" + (second ? "第三天" : "第二天") + "　　 " + next;
+      }
+      start.oninput = start.onchange = refresh;
+      refresh();
+      const close = () => dialog.close();
+      dialog.querySelector("button").onclick = close;
+      apply.onclick = () => {
+        refresh();
+        if (apply.disabled || submit.disabled) return;
+        // Set the whole batch before dispatching changes. The day-one clock
+        // derives its next reset automatically until the date is edited.
+        const values = [[reset, shiftDate(start.value, second ? 2 : 1)],
+          [date, shiftDate(start.value, day)], [clock, time],
+          ...Object.entries(lands).map(([id, v]) => [byId(id), String(v)])];
+        const changes = values.filter(([input, value]) => input.value !== value);
+        if (!second && !changes.some(([input]) => input === reset) &&
+            changes.some(([input]) => input === date || input === clock))
+          changes.unshift(values[0]);
+        for (const [input, value] of changes) input.value = value;
+        for (const [input] of changes) {
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        close();
+        report(changes.length && save?.() === false
+          ? "本页已填入，保存失败。请查看会话状态。"
+          : "已核对「" + name + "」推演。请确认库存、产量和任务进度。");
+      };
+      signal.addEventListener("abort", close);
+      dialog.onclose = () => {
+        signal.removeEventListener("abort", close);
+        dialog.remove();
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    };
+  }
   let dispose = () => {};
   let first = true;
   window.northGuide = (id, session, save) => {
@@ -375,6 +510,9 @@
     }
     const submit = mount.querySelector("#calculate,#c13Calculate"),
       output = mount.querySelector("#result,#c13Result");
+    const head = stack.querySelector(".in-card .card-head");
+    if (head && (id === "chapter1112" || id === "chapter13"))
+      addSimulationReader(head, id === "chapter13", submit, signal, save);
     if (save) listen(output, "north:choice", save);
     const key = "north:steps:1:" + session + ":" + id;
     let restored = {};

@@ -537,6 +537,77 @@ body:before,
   display: flex;
   justify-content: end;
 }
+.card-head button.north-read {
+  color: var(--verd);
+  background: transparent;
+  border: 0;
+  font: 600 14px/1.4 system-ui, sans-serif;
+  min-height: 44px;
+  padding: 0 4px;
+  margin-block: -6px;
+}
+.north-transfer {
+  box-sizing: border-box;
+  width: 92vw;
+  max-width: 386px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 18px;
+  overflow: auto;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.north-transfer::backdrop {
+  background: #14181188;
+}
+.north-transfer h2 {
+  margin: 0;
+  font: 700 21px/1.5 var(--north-serif);
+}
+.north-transfer p {
+  margin: 8px 0 14px;
+  font-size: 14px;
+}
+.north-transfer label,
+.north-transfer footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.north-transfer input {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 68%;
+  font-size: 16px;
+}
+.north-transfer div,
+.north-transfer section {
+  margin-top: 12px;
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+.north-transfer section {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+.north-transfer footer button {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  font-size: 16px;
+  border-radius: 8px;
+}
+.north-transfer footer button:disabled {
+  opacity: .5;
+}
 #workspaceShell .north-steps .calc-grid {
   display: block !important;
   margin: 0;
