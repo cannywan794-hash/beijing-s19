@@ -66,7 +66,8 @@ window.northArmyOutdated = (result, input) => {
     );
   if (result.day === 1)
     return (
-      !result.militaryRevision &&
+      (!result.militaryRevision ||
+        (result.militaryRevision < 2 && input?.career === "advisor")) &&
       input?.start < input?.morning &&
       input?.levels?.palace < 7 &&
       input?.career !== "store" &&
@@ -209,11 +210,13 @@ window.localRender = (root, result, input, selected) => {
     alternate &&
     alternate.chapter14At < result.routes.fastest.chapter14At;
   const quick = day === 2 && useAlternate && result.quickComparison;
-  const comparisonAt = quick?.at ?? result.comparisonAt;
   const improved = (day === 4 || day === 3) && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
   const opening = day === 1 && result.openingAlternatives;
   const freeOpening = Boolean(opening && result.useFreeOpening);
+  const freeTable = freeOpening && result.openingComparison;
+  const comparisonAt = freeTable?.at ?? quick?.at ?? result.comparisonAt;
+  const manual = freeTable ? freeTable.manual : result.manualComparison;
   const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
     ...result.routes,
@@ -1131,15 +1134,15 @@ window.localRender = (root, result, input, selected) => {
     // engine compares the fastest route instead. Ignore older saved tips
     // that don't identify that route.
     if (
-      result.manualComparison &&
+      manual &&
       !useInvestment &&
       (reviewing
-        ? key === "ordinary" && result.manualComparison.route === "fastest"
+        ? key === "ordinary" && manual.route === "fastest"
         : key === "investment")
     )
       comparison += ui.manual(
         day === 1 ? "chapter1112" : "chapter1415",
-        result.manualComparison,
+        manual,
         "investment",
         input,
       );
@@ -1701,7 +1704,14 @@ window.localRender = (root, result, input, selected) => {
         : dateLabel(from) + " → " + dateLabel(to);
     if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
-      const delta = Math.round(otherPlan.comparisonExact - r.comparisonExact);
+      const common = result.openingComparison;
+      const timing = common?.delta && common.at !== comparisonAt
+        ? "本组结算到 " + clock(comparisonAt) + "。切换三条路线时，统一按" +
+          dateLabel(common.at) + " 比较，"
+        : "切换后三条路线一起更新。按" + dateLabel(comparisonAt) + " 结算，";
+      const delta = Math.round(common?.delta
+        ? common.delta[id] * (freeOpening ? -1 : 1)
+        : otherPlan.comparisonExact - r.comparisonExact);
       const balance = delta
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
         : "结余相同";
@@ -1709,8 +1719,7 @@ window.localRender = (root, result, input, selected) => {
         "data-opening-toggle",
         "useFreeOpening",
         freeOpening ? "返回第11章优先" : "查看自由安排",
-        "切换后三条路线一起更新。按" + dateLabel(comparisonAt) +
-          " 结算，所选路线预计" + balance + "。",
+        timing + "所选路线预计" + balance + "。",
         "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
           "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At),
       );
