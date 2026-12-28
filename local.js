@@ -110,15 +110,23 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
-  if (result.day === 1 && !result.supplyRevision && input?.start < input?.morning &&
+  if (result.day === 1 && (result.supplyRevision ?? 0) < 2 && input?.start < input?.morning &&
       input.levels?.palace < 7) {
     const hours = (input.morning - input.start) / 3600000;
     const projected = input.stock?.map((n, i) => n + hours * input.production?.[i]);
-    if ((input.boxes?.[1] && (input.boxes[0] || input.bandits)) ||
-        (projected && input.career === "store" && input.militaryCount === 2 &&
-          ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
-          !input.openingOrders && input.outerMode !== "manual" &&
-          Math.abs(projected[0] - projected[1]) >= 120000)) return true;
+    if (!result.supplyRevision && input.boxes?.[1] && (input.boxes[0] || input.bandits)) return true;
+    if (projected && input.career === "store" && input.militaryCount === 2 &&
+        input.goosePriority !== false && !input.openingOrders && input.outerMode !== "manual") {
+      const gap = projected[1] - projected[0];
+      if (!result.supplyRevision && ["WI", "auto"].includes(input.militaryMode) &&
+          Math.abs(gap) >= 120000) return true;
+      if (gap >= 120000 && input.militaryMode === "WI" && input.levels.palace === 6 &&
+          !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
+          !input.boxes?.some(Boolean) && !input.claimed?.length &&
+          !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
+          !input.flexCurrent && !input.flexNext && !input.seasonalEvents?.length &&
+          !input.incomeEvents?.length && !input.review && !input.reviewLandCount) return true;
+    }
   }
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
@@ -2683,7 +2691,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         if (root.dataset.state === "stale") return;
         result[flag] = !result[flag];
         if (day !== 4) {
-          window.localRender(root, result, input, key);
+          const target = flag === "useFreeOpening" && result.openingComparison?.mixed === "millFirst"
+            ? "noNight" : key;
+          window.localRender(root, result, input, target);
           saveChoice();
         } else panel.querySelector('[data-economic-route="' + key + '"]').click();
         const next = panel.querySelector("[" + attr + "]");
@@ -2714,6 +2724,22 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
+    } else if (opening?.[id] && result.openingComparison?.mixed === "millFirst") {
+      const base = result.routes.rest, alternate = opening.rest;
+      const { at, delta } = result.openingComparison;
+      const change = Math.round((freeOpening ? -1 : 1) *
+        (delta?.rest ?? alternate.comparisonExact - base.comparisonExact));
+      const balance = change
+        ? (change > 0 ? "多 " : "少 ") + Math.abs(change).toLocaleString("zh-CN") + " 资源"
+        : "结余相同";
+      const [from, to] = freeOpening ? [alternate, base] : [base, alternate];
+      routeSwitch(
+        "data-opening-toggle", "useFreeOpening",
+        freeOpening ? "返回木工所优先" : "对比磨坊优先",
+        "按" + dateLabel(at) + " 结算，切换后" + balance + "。其余两条路线的步骤不变。",
+        "拒绝熬夜 · 第12章",
+        [["过章", from.chapter12At, to.chapter12At], ["外城完成", from.end, to.end]],
+      );
     } else if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
