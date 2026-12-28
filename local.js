@@ -1762,6 +1762,12 @@ window.localRender = (root, result, input, selected) => {
       const common = result.openingComparison;
       let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
         "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
+      if (r.chapter11At === otherPlan.chapter11At && !common?.buffered) {
+        heading = "第11章均在 " + clock(r.chapter11At) + " 通过\n" +
+          (r.chapter12At === otherPlan.chapter12At
+            ? "第12章均在 " + clock(r.chapter12At) + " 通过"
+            : "第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At));
+      }
       if (common?.buffered) {
         heading = r.chapter12At === otherPlan.chapter12At
           ? "第12章仍在 " + clock(r.chapter12At) + " 通过，晨间升级顺序改变"
