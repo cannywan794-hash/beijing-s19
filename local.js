@@ -1,4 +1,41 @@
 "use strict";
+// Day four saves every field present when the form is initialized. Only
+// send the extra baseline levels when the player includes these branches.
+window.northAdvancedRank = (() => {
+  const names = ["抵魏", "御蜀", "当吴", "卫乱", "钩行阵", "偃月阵", "坚盾", "重建"];
+  const ids = names.map((_, i) => i + 20);
+  const limit = id => id === 24 || id === 25 ? 1 : 10;
+  function mount(container) {
+    const box = document.createElement("div");
+    box.className = "north-advanced-rank";
+    box.innerHTML = '<label><input type="checkbox" id="rankAdvanced">试算坚盾与重建</label>' +
+      '<div class="north-advanced-fields" hidden><p>填当前等级，未研究填 0。先升固守、强攻，再补齐下方前六项各 1 级。仅计算新增繁荣。</p>' +
+      '<div class="mgrid c3">' + ids.map((id, i) =>
+        '<label class="mini"><span>' + names[i] + '</span><input id="rank' + id +
+        '" type="number" inputmode="numeric" min="0" max="' + limit(id) + '" value="0"></label>'
+      ).join("") + '</div></div>';
+    container.append(box);
+    const enabled = box.querySelector("#rankAdvanced");
+    enabled.onchange = () => {
+      box.querySelector(".north-advanced-fields").hidden = !enabled.checked;
+    };
+  }
+  function validate(input, check, error) {
+    const lv = input.techLevels;
+    if (!lv || !(20 in lv)) return;
+    for (const id of ids) check(lv[id], 0, limit(id), "rank" + id, names[id - 20]);
+    if (!ids.some(id => lv[id] > 0)) return;
+    if (!(input.trainingLevel >= 1) && lv[16] == null)
+      error("rankTraining", "已研究进阶科技，请核对精训营等级（至少1级）");
+    for (const id of [18, 19]) if (!(lv[id] >= 1))
+      error("rank" + id, "已研究进阶科技，请核对" + (id === 18 ? "固守" : "强攻") + "等级（至少1级）");
+    if (lv[26] > 0 || lv[27] > 0)
+      for (const id of ids.slice(0, 6)) if (!(lv[id] >= 1))
+        error("rank" + id, "坚盾或重建已研究，请核对" + names[id - 20] + "等级（至少1级）");
+  }
+  return { ids, mount, validate };
+})();
+
 // The original form saves all fields with an id. Render the optional orders
 // before restoring the session, and omit them when the army choice changes.
 const openingLabels = {
@@ -2544,6 +2581,26 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         detail.append(score);
         const split = r.ranking.breakdown;
         if (split?.items?.length) detail.append(rankingBreakdown(split, scoreOpen));
+        if (r.ranking.basicGain != null) {
+          const extra = r.ranking.gain - r.ranking.basicGain;
+          const note = document.createElement("p");
+          note.className = "hint";
+          note.textContent = extra > 0
+            ? "同一军屯安排下，计入进阶科技比常规方案多 " + extra.toLocaleString("zh-CN") +
+              " 繁荣。展开上方明细核对起始等级。"
+            : "已试算坚盾与重建，未找到分数更高的方案，保留常规升级顺序。";
+          detail.append(note);
+        }
+        if (r.ranking.idleLoss) {
+          const storage = document.createElement("p");
+          storage.className = "hint";
+          const total = values => values.reduce((sum, n) => sum + n, 0);
+          const lost = total(e.loss);
+          storage.textContent = "若等到截止时才升级，预计因满仓少收 " +
+            fmt(total(r.ranking.idleLoss)) + " 万资源。" +
+            (lost > 0.01 ? "按此顺序仍会溢出 " + fmt(lost) + " 万。" : "按此顺序升级可避免溢出。");
+          detail.append(storage);
+        }
         detail.append(balance, scope, timeline);
         hero.replaceChildren(title, picker, detail);
         card.remove();
