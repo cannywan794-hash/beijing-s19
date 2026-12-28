@@ -185,7 +185,7 @@
   };
   let dispose = () => {};
   let first = true;
-  window.northGuide = (id, session) => {
+  window.northGuide = (id, session, save) => {
     dispose();
     for (const link of tools.querySelectorAll("[data-stage]")) {
       if (link.dataset.stage === id) link.setAttribute("aria-current", "page");
@@ -375,6 +375,7 @@
     }
     const submit = mount.querySelector("#calculate,#c13Calculate"),
       output = mount.querySelector("#result,#c13Result");
+    if (save) listen(output, "north:choice", save);
     const key = "north:steps:1:" + session + ":" + id;
     let restored = {};
     try {
@@ -433,6 +434,29 @@
     shortcuts.innerHTML =
       '<button type="button" data-edit>修改参数</button><button type="button" data-timeline>时间轴</button><button type="button" data-book>资源账本</button>';
     pane.append(strip, actions, shortcuts, mount, foot);
+    // The session drawer is collapsed on phones. Surface save failures in
+    // the active form too, including a conflict with a more recent tab.
+    const sessionWarning = byId("sessionWarning");
+    if (sessionWarning) {
+      const warning = document.createElement("aside");
+      warning.className = "north-temporary north-save-error";
+      warning.setAttribute("role", "alert");
+      warning.textContent = "进度未保存，请保留本页。打开「会话」查看原因或另存为新会话。";
+      const showStatus = () => {
+        if (!sessionWarning.isConnected || !strip.isConnected) return;
+        if (byId("sessionSaveStatus")?.textContent === "未保存") {
+          if (!warning.isConnected) strip.after(warning);
+        } else warning.remove();
+      };
+      const observer = new MutationObserver(showStatus);
+      observer.observe(sessionWarning, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ["hidden"],
+      });
+      signal.addEventListener("abort", () => observer.disconnect());
+      showStatus();
+    }
     signal.addEventListener("abort", () => pane.replaceWith(mount));
     const prev = foot.querySelector("[data-prev]"),
       forward = foot.querySelector("[data-next]");
@@ -722,6 +746,7 @@
           e.key === "Enter" &&
           e.target.matches("input") &&
           !e.isComposing &&
+          !output.contains(e.target) &&
           !e.target.closest("dialog")
         ) {
           e.preventDefault();

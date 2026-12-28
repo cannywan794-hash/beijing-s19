@@ -163,8 +163,8 @@ try {
 // The first render (including a saved session) normalizes the URL. Later
 // tool changes get their own history entries. Back/forward already have one.
 let lastTool;
-window.localShowTool = (id, session) => {
-  window.northGuide?.(id, session);
+window.localShowTool = (id, session, save) => {
+  window.northGuide?.(id, session, save);
   const url = new URL(location.href);
   const moved = lastTool && lastTool !== id;
   lastTool = id;
@@ -197,6 +197,9 @@ window.localPanel = (footer) => {
 };
 window.localRender = (root, result, input, selected) => {
   const { day, candidates, limit } = result;
+  // A local tab replaces its own buttons and stops the native click
+  // handler. Save only explicit selections, never a restore or preview.
+  const saveChoice = () => root.dispatchEvent(new Event("north:choice"));
   const option = result.alternative ?? (day === 3 && result.earlierResearch);
   const alternate =
     (day === 4 || day === 3 || day === 2) && option?.timeline && option;
@@ -401,8 +404,9 @@ window.localRender = (root, result, input, selected) => {
       if (day === 1 || day === 2 || day === 3) {
         const observer = new MutationObserver(() => {
           if (root.dataset.state !== "stale") return;
+          panel.querySelector(".north-mill input")?.dispatchEvent(new Event("north:reset"));
           for (const button of panel.querySelectorAll(
-            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle]",
+            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle], .north-mill button, .north-mill input",
           ))
             button.disabled = true;
         });
@@ -745,10 +749,12 @@ window.localRender = (root, result, input, selected) => {
       : expanded
         ? "查看扩展方案"
         : "查看军屯备选";
-    button.onclick = () => {
+    button.onclick = (event) => {
+      event.stopPropagation();
       if (root.dataset.state === "stale") return;
       result.useRankingAlternative = !active;
       write("ranking");
+      saveChoice();
       panel.querySelector("[data-rank-army]")?.focus({ preventScroll: true });
     };
     group.append(button);
@@ -1403,7 +1409,15 @@ window.localRender = (root, result, input, selected) => {
       field.setAttribute("aria-valuetext", label);
       apply.disabled = at === selected;
     }
-    field.oninput = field.onchange = preview;
+    field.addEventListener("north:reset", () => {
+      field.value = (selected - start) / 60000;
+      preview();
+    });
+    field.oninput = field.onchange = (event) => {
+      event.stopPropagation();
+      if (root.dataset.state !== "stale") preview();
+    };
+    box.onclick = (event) => event.stopPropagation();
     preview();
     merge.textContent = selected === end ? "恢复分批" : "合为一批";
     const change = (at, focus) => {
@@ -1413,6 +1427,7 @@ window.localRender = (root, result, input, selected) => {
       const ledgerOpen = panel.querySelector(".local-ledger")?.open;
       write(key);
       if (ledgerOpen) panel.querySelector(".local-ledger").open = true;
+      saveChoice();
       const control = panel.querySelector(".north-mill " + focus);
       control.focus({ preventScroll: true });
       control.closest(".north-mill").scrollIntoView({ block: "nearest" });
@@ -1660,12 +1675,14 @@ window.localRender = (root, result, input, selected) => {
       button.textContent = label;
       block.append(info, button);
       hero?.querySelector(".time-cards")?.after(block);
-      button.onclick = () => {
+      button.onclick = (event) => {
+        event.stopPropagation();
         if (root.dataset.state === "stale") return;
         result[flag] = !result[flag];
-        if (day === 1 || day === 3 || day === 2)
+        if (day !== 4) {
           window.localRender(root, result, input, key);
-        else panel.querySelector('[data-economic-route="' + key + '"]').click();
+          saveChoice();
+        } else panel.querySelector('[data-economic-route="' + key + '"]').click();
         const next = panel.querySelector("[" + attr + "]");
         if (!next) return;
         next.focus({ preventScroll: true });
@@ -2018,6 +2035,7 @@ window.localRender = (root, result, input, selected) => {
           ev.stopPropagation();
           if (root.dataset.state === "stale") return;
           write(el.dataset.economicRoute);
+          saveChoice();
         };
   };
   const resume =
