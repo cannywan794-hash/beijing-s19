@@ -64,6 +64,13 @@ window.northArmyOutdated = (result, input) => {
         input?.career === "advisor" &&
         input.seasonalEvents?.length === 2)
     );
+  if (result.day === 1 && input?.start >= input?.morning && input.reviewLandCount === 0) {
+    const lv = input.levels;
+    if (!input.acquiredOuter?.some(Boolean) && lv?.palace >= 7 && lv.warehouse >= 7 &&
+        lv.forge >= 1 && lv.barracks >= 7 && lv.barracks < 10 &&
+        ["might", "intelligence", "defence", "speed"].every(k => lv[k] >= 3))
+      return !result.barracksReview;
+  }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
   if (result.day === 1)
@@ -2355,28 +2362,46 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
     }
     if (day === 1 && hero && !r.completeReview) {
-      if (input.reviewLandCount === 4) {
+      if (input.reviewLandCount === 4 || result.barracksReview) {
         const spent = [0, 0, 0], plots = [];
         for (const event of r.timeline) {
           if (event.pool === "屯田") spent[event.resource] += event.count;
           if (event.kind !== "yield" || !event.title.startsWith("外城")) continue;
           const name = "木铁石"[event.production.findIndex(n => n > 0)];
           if (!name) continue;
-          if (plots.at(-1)?.name === name) plots.at(-1).count++;
-          else plots.push({ name, count: 1 });
+          plots.push(name);
         }
         const summary = document.createElement("section");
         summary.className = "north-review-plots";
         const title = document.createElement("strong");
         title.textContent = dateLabel(r.end) + " 完成外城开发";
-        const land = document.createElement("span");
-        land.textContent = "新增顺序　" + plots.map(p => p.name + " " + p.count + " 块").join(" → ");
+        summary.append(title);
+        const batch = (label, names) => {
+          const groups = [];
+          for (const name of names) {
+            if (groups.at(-1)?.name === name) groups.at(-1).count++;
+            else groups.push({ name, count: 1 });
+          }
+          const land = document.createElement("span");
+          land.append(label + "　");
+          groups.forEach((p, i) => {
+            const item = document.createElement("span");
+            item.textContent = p.name + " " + p.count + " 块";
+            if (i) land.append(" → ");
+            land.append(item);
+          });
+          summary.append(land);
+        };
+        if (result.barracksReview) {
+          batch("第 11 章", plots.slice(0, 4));
+          batch("第 12 章", plots.slice(4));
+        } else batch("新增顺序", plots);
         const harvest = document.createElement("span");
         const used = spent.map((n, i) => n ? "木铁石"[i] + n : "").filter(Boolean);
         const left = r.economy.unused["屯田"] || 0;
         harvest.textContent = "屯田　" + (used.join("、") || "未使用") +
           (left ? "，保留 " + left + " 次" : "");
-        summary.append(title, land, harvest);
+        summary.append(harvest);
         hero.querySelector(".time-cards")?.after(summary);
       }
       const learning = r.timeline.filter(e => e.kind === "cost" &&
@@ -2586,7 +2611,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     } else if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
-      const optional = input.goosePriority === false && input.career === "store";
+      const optional = result.barracksReview || (input.goosePriority === false && input.career === "store");
       let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
         "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
       if (r.chapter11At === otherPlan.chapter11At && !common?.buffered) {
@@ -2622,7 +2647,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         "data-opening-toggle",
         "useFreeOpening",
         freeOpening
-          ? (common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
+          ? (result.barracksReview ? "返回参考顺序" : common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
           : optional && otherPlan.chapter12At < r.chapter12At
             ? "查看更早方案" : "查看自由安排",
         message,

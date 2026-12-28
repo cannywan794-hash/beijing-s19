@@ -130,6 +130,9 @@
 .north-review-plots strong {
   color: var(--verd);
 }
+.north-review-plots span span {
+  white-space: nowrap;
+}
 .north-formations {
   display: flex;
   align-items: center;

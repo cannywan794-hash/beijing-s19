@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-e320a16b5fa0";
+  const version = "S19-596c58dc7cd2";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -331,7 +331,7 @@
   const tips = {
     当前状态:
       "按游戏当前数值填写。木、铁、石以万为单位，已领取的奖励计入库存。",
-    第11章剩余任务: "对照任务列表，勾选已领奖的项目，未完成的建筑填当前等级。",
+    第11章剩余任务: "只勾选已领奖的项目。军营点一次表示已领 7 级奖励，再点一次表示已领 10 级奖励。8、9 级请填实际等级。",
     第12章剩余任务: "补全四座资源建筑的等级，并确认已学阵法。",
     职业与屯田: "已用次数不用填。单列首日剩余屯田后，第二天只填新增次数。",
     赛季额外资源: "只填尚未计入库存的奖励，没有就保持为 0。",
