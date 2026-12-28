@@ -384,6 +384,31 @@ window.northAdvicePlanner = (controller, root) => {
 // belongs to the current inputs. A real edit always wins over a late reply.
 window.northRefining = (root) =>
   !!root.dataset.refiningRoute && root.dataset.state !== "stale";
+// The original progress line is on the input step, hidden during an
+// in-place comparison. Keep the visible meter out of the saved result.
+window.northRefineProgress = ({ toolId, progress }) => {
+  if (!progress || toolId !== document.documentElement.dataset.activeTool) return;
+  const { iteration, total } = progress;
+  if (!Number.isSafeInteger(iteration) || !Number.isSafeInteger(total) ||
+      iteration < 1 || total < iteration) return;
+  const root = document.querySelector("[data-refining-route]");
+  if (!root || !window.northRefining(root)) return;
+  const status = root.querySelector("[data-refine-status]");
+  if (!status || status.dataset.failed) return;
+  let meter = root.querySelector(".north-search-meter");
+  if (!meter) {
+    meter = document.createElement("div");
+    meter.className = "north-search-meter";
+    meter.innerHTML = '<span>比较候选方案</span><b></b><progress aria-label="候选方案比较进度"></progress>';
+    status.before(meter);
+  }
+  const bar = meter.querySelector("progress");
+  bar.max = total;
+  bar.value = iteration;
+  meter.querySelector("b").textContent = iteration + " / " + total;
+  if (iteration === total)
+    status.textContent = "正在核对路线和账本，当前仍显示原方案。";
+};
 window.northRefineError = (root, error) => {
   const status = root.querySelector("[data-refine-status]");
   if (!status) return;
@@ -418,6 +443,7 @@ function refineRoute(root, panel, key, more, priority) {
     delete root.dataset.refiningPriority;
     // Success replaces the entire panel, including the old controls.
     if (!root.contains(more)) return;
+    panel.querySelector(".north-search-meter")?.remove();
     more.textContent = "继续优化";
     more.onclick = () => refineRoute(root, panel, key, more, priority);
     if (stale) {

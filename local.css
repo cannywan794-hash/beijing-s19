@@ -132,6 +132,22 @@
 .offline-refine [data-local-more] {
   min-height: 44px;
 }
+.north-search-meter {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--verd, #235348);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.north-search-meter progress {
+  width: 100%;
+  min-width: 0;
+  height: 8px;
+  accent-color: var(--verd, #235348);
+}
 .offline-refine [data-refine-status] {
   grid-column: 1 / -1;
   color: var(--ink);
