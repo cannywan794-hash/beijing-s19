@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-19288da28292";
+  const version = "S19-669711716e85";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -564,6 +564,14 @@
     nodes.push(phase);
     const [plan, review] = phase.querySelectorAll("button");
     const note = phase.querySelector("p");
+    let capital;
+    if (!second) {
+      capital = document.createElement("p");
+      capital.className = "north-capital-note";
+      capital.setAttribute("role", "status");
+      byId("captureTimeWrap").before(capital);
+      nodes.push(capital);
+    }
     const warnings = new Map();
     const tips = {};
     for (const id of fields) {
@@ -644,6 +652,10 @@
           "请填" + day + " 07:00 前的五谷时间，已领取请选「已使用」。");
       if (!second) {
         const capture = byId("captured").value === "no";
+        const reminder = capture
+          ? "攻占时木、铁、石各得 " + window.northCapitalReward + " 万，之后各增产 1,000/小时。请勿提前计入库存和时产。"
+          : "已攻占国都，库存填领奖后的余额，时产填当前数值。首占奖励和攻占增产不再重复计算。";
+        if (capital.textContent !== reminder) capital.textContent = reminder;
         const at = read(byId("captureTime"));
         const earliest = capture && at > current ? at : current;
         check("captureTime", valid && capture, current, Infinity, current + 180,
@@ -1140,6 +1152,8 @@
       actions.querySelector("[data-report]").hidden = !retry;
       actions.querySelector("span").textContent = retry
         ? "核对参数后可直接重试"
+        : stale && id === "chapter1415" && byId("resultNote")?.textContent === window.northCapitalNotice
+        ? "首占奖励已改为各 " + window.northCapitalReward + " 万"
         : "参数已变更";
       lastPlan.hidden = !stale || current === "规划结果";
       repeat.textContent = retry ? "重试规划" : "重新规划";

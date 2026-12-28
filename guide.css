@@ -558,6 +558,7 @@ body:before,
   opacity: .55;
   cursor: default;
 }
+.north-capital-note,
 .north-phase p,
 .north-clock-tip {
   margin: 6px 0 0;

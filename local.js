@@ -185,6 +185,14 @@ window.northOpeningInput = input => {
   };
 })();
 
+// A restored hidden selector can still contain the old ordinary-city rate.
+// New plans always use the capital rate. A completed capture is in stock.
+window.northCapitalReward = 2.5;
+window.northCapitalNotice = "国都首占奖励已更新为木、铁、石各 " +
+  window.northCapitalReward + " 万。输入已保留，请重新规划。";
+window.northCapitalChanged = input =>
+  input?.captured === false && !input.migrated && input.capitalReward !== window.northCapitalReward;
+
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
 window.northArmyOutdated = (result, input) => {
@@ -251,7 +259,7 @@ window.northArmyOutdated = (result, input) => {
       input?.militaryCount === 1
     );
   if (result.day === 3)
-    return (
+    return window.northCapitalChanged(input) || (
       input?.start < input?.day4 &&
       input?.milFarm3 > 0 &&
       ((result.militaryRevision ?? 0) < 2 ||
@@ -1275,19 +1283,27 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         )
         .join("，");
     const sameArmy = describe(routes.ranking) === describe(armyOption);
+    const wait = armyOption.ranking.capitalWait;
     const expanded = result.refined && reviewing;
     const group = document.createElement("div");
     group.className = "north-rank-army";
     const text = document.createElement("strong");
     text.textContent = active
       ? "本地备选 · 比默认多 " + extra + " 繁荣"
-      : (expanded ? "扩展方案可多 " : "调整军屯可多 ") + extra + " 繁荣";
+      : (wait ? "调整升级时机可多 " : expanded ? "扩展方案可多 " : "调整军屯可多 ") + extra + " 繁荣";
     group.append(text);
-    if (sameArmy) {
+    if (wait) {
+      const timing = document.createElement("div");
+      timing.textContent = (sameArmy ? "军屯不变，" : "") + "等 " + time(wait.at).slice(-5) +
+        (wait.source === "salary" ? " 迁城领俸禄" : " 领取国都首占奖励") +
+        "后再升资源地科技 5 级。";
+      group.append(timing);
+    }
+    if (sameArmy && !wait) {
       const note = document.createElement("div");
       note.textContent = "军屯不变，调整升级顺序。";
       group.append(note);
-    } else
+    } else if (!sameArmy)
       for (const [name, route] of [
         ["默认", routes.ranking],
         ["备选", armyOption],
@@ -1303,6 +1319,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     button.dataset.rankArmy = "";
     button.textContent = active
       ? "返回默认冲榜"
+      : wait ? "查看国都备选"
       : expanded
         ? "查看扩展方案"
         : "查看军屯备选";
