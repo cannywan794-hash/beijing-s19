@@ -1475,6 +1475,65 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       </article>
       <article class="card"><div class="card-head"><h2>完整时间轴</h2></div><p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。</p><div class="timeline">${ui.timeline(ls, reference, 3, true)}</div></article>`;
   }
+  // Use the same rows and column order as the shared route summary. Narrow
+  // screens need one date or one resource per cell, including on tab changes.
+  let comparisonRows;
+  function detailTable(open) {
+    const details = panel.querySelector(".economy-details");
+    const table = details?.querySelector("table");
+    if (!table || !comparisonRows) return;
+    const headers = [...table.querySelectorAll("th[data-route-column]")];
+    const body = table.tBodies[0];
+    if (!headers.length || !body?.rows.length) return;
+    table.tHead.rows[0].cells[0].textContent = "项目";
+    const columns = headers.map((th, i) => {
+      th.scope = "col";
+      const cell = body.rows[0].cells[i + 1];
+      return {
+        row: cell && cell.textContent !== "—" ? comparisonRows[th.dataset.routeColumn] : null,
+        active: cell?.classList.contains("economy-current"),
+      };
+    });
+    body.replaceChildren();
+    const add = (title, read, money = false) => {
+      const tr = body.insertRow();
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = title;
+      tr.append(th);
+      for (const { row, active } of columns) {
+        const cell = tr.insertCell();
+        if (active) cell.className = "economy-current";
+        const value = row && read(row);
+        cell.textContent = value == null ? "—" : money ? String(Number(value.toFixed(4))) : value;
+        if (money && value != null) {
+          const unit = document.createElement("span");
+          unit.className = "north-unit";
+          unit.textContent = "万";
+          cell.append(unit);
+        }
+      }
+    };
+    const milestones = new Set(columns.flatMap(c => Object.keys(c.row?.milestones ?? {})));
+    for (const label of milestones)
+      add(label, row => row.milestones?.[label] === null ? "已完成" :
+        Number.isFinite(row.milestones?.[label]) ? ui.date(row.milestones[label]) : null);
+    if (!milestones.size) add("过章", row => ui.date(row.chapterAt));
+    add("达标", row => ui.date(row.readyAt));
+    for (const [i, label] of ["木材", "铁矿", "石料"].entries())
+      add(label, row => row.economy.stock[i], true);
+    add("未用补给", row => row.economy.poolValue, true);
+    add("合计", row => row.economy.wealth, true);
+    table.classList.add("north-balances");
+    table.createCaption().textContent = "结算库存与未用补给（万）";
+    const descriptions = details.querySelector(".route-descriptions");
+    if (descriptions) details.append(descriptions);
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "合计按取整前的库存和未用补给计算，可能与各行显示值之和略有差异。";
+    table.parentElement.after(note);
+    details.open = open;
+  }
   function common(r, key, preview) {
     if (day === 1 && r.completeReview)
       return `<article class="card"><div class="card-head"><h2>第11、12章已完成</h2></div><section class="economic-comparison review-complete"><p>9 块新增外城地已计入当前产量，无需再安排操作。</p>${ui.controls(key)}</section></article>`;
@@ -1510,22 +1569,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             };
           },
         });
+    comparisonRows = table?.rows;
     if (day === 2) return chapter13(r, key, table, preview);
     if (day === 3 && table) {
       table.alignmentBeforeCutoff = comparisonAt <= limit;
-      // An earlier chapter 14 can mean a later chapter 15. Display both
-      // deltas, including when comparing from the other two tabs.
-      if (earlierBarracks) {
-        for (const [name, row] of Object.entries(table.rows)) {
-          const route = values[name];
-          if (!route?.chapter14At || !route.chapter15At) continue;
-          row.milestones = {
-            第14章: route.chapter14At,
-            第15章: route.chapter15At,
-          };
-          row.chapterLabel = "第14章 " + ui.date(route.chapter14At) +
-            "，第15章 " + ui.date(route.chapter15At);
-        }
+      for (const [name, row] of Object.entries(table.rows)) {
+        const route = values[name];
+        if (!route) continue;
+        if (Number.isFinite(route.comparisonWan)) row.economy.wealth = route.comparisonWan;
+        // An earlier chapter 14 can still mean a later chapter 15.
+        if (reviewing || !route.chapter14At || !route.chapter15At) continue;
+        row.milestones = { 第14章: route.chapter14At, 第15章: route.chapter15At };
       }
       const aligned = routes.fastest.comparisonLevels;
       if (aligned)
@@ -2006,33 +2060,46 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const different = times[0] !== times[1];
         const minutes = (t) => (until - t) / (day === 4 ? 1 : 60000);
         const balance = (route, at) => {
-          if (!different) return Math.round(route.comparisonExact ?? route.comparisonValue);
+          if (!different) return route.comparisonExact ?? route.comparisonValue;
           const report = route.comparison;
           if (result.partial || counterpart.partial || result.unconfirmed ||
               counterpart.unconfirmed || !route.ledgerVerified ||
               report?.asOf !== at || !Number.isFinite(route.comparisonExact)) return;
           const extra = minutes(at);
-          if (!extra) return Math.round(route.comparisonExact);
+          if (!extra) return route.comparisonExact;
           if (!Number.isInteger(extra) || !(report.productionMinutes >= extra) ||
               report.finalProduction?.length !== 3) return;
           // Extend only the displayed total. Keep the two ledgers, unused
           // supplies, route times and saved sessions at their own cutoffs.
           const gain = report.finalProduction.reduce((n, rate) => n + rate * extra / 60, 0);
-          return Math.round(route.comparisonExact + gain);
+          return route.comparisonExact + gain;
         };
         const left = balance(a, times[0]), right = balance(b, times[1]);
         if (different && (times[0] !== a.end || times[1] !== b.end))
           pair("结算", ...times);
         if (Number.isFinite(left) && Number.isFinite(right)) {
-          const number = n => n.toLocaleString("zh-CN");
-          line("结余资源", number(left), number(right), different ? stamp(until) : undefined);
+          const number = n => n.toLocaleString("zh-CN", { maximumFractionDigits: 1 });
+          const shown = (route, at, value) =>
+            at === until && Number.isFinite(route.comparisonWan)
+              ? route.comparisonValue : Math.round(value);
+          const leftShown = shown(a, times[0], left), rightShown = shown(b, times[1], right);
+          // Keep exact half-points when possible. Repeating minute fractions
+          // do not fit both columns on mobile, so explain the rounded totals.
+          const gain = Math.sign(right - left) * Math.round(Math.abs(right - left));
+          const mismatch = gain !== rightShown - leftShown;
+          const precise = mismatch && [left, right].every(n =>
+            Math.abs(n * 2 - Math.round(n * 2)) < 1e-6);
+          line("结余资源", number(precise ? left : leftShown), number(precise ? right : rightShown),
+            different ? stamp(until) : undefined);
           if (different) {
             const first = times[0] < times[1] ? 0 : 1;
             note.textContent += (first ? "优化后方案" : "原方案") +
               "补计 " + minutes(times[first]) + " 分钟产量。";
           }
-          note.textContent += left === right ? "两套方案结余相同。" :
-            "优化后结余" + (right > left ? "多 " : "少 ") + number(Math.abs(right - left)) + "。";
+          note.textContent += !gain ? "两套方案结余相同。" :
+            "优化后结余" + (gain > 0 ? "多 " : "少 ") + number(Math.abs(gain)) + "。";
+          if (mismatch && !precise)
+            note.textContent += "差额按两套方案的实际结余相减后取整。";
         } else if (different) {
           note.textContent += "结算时间不同，资源总数不能直接比较。";
         }
@@ -2106,14 +2173,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       )
       .join("，");
     const fourth = day === 4 && dayFourView({ ...result, routes }, input);
+    const detailsOpen = !!panel.querySelector(".economy-details[open]");
+    comparisonRows = undefined;
     panel.innerHTML = fourth
       ? ui.day4(fourth, input, {
           grouped: true,
           selected: key,
         })
       : common(r, key, preview);
+    if (comparisonRows) detailTable(detailsOpen);
     const hero = panel.querySelector(".result-hero");
-    if (earlierBarracks) {
+    if (day === 3 && !reviewing) {
       for (const label of panel.querySelectorAll("[data-route-summary] > span:first-child strong")) {
         const chapters = label.textContent.split("；");
         if (chapters.length !== 2) continue;

@@ -389,3 +389,36 @@
 .local-outer .offline-step {
   margin-left: 0;
 }
+
+.local-native .north-balances caption {
+  text-align: left;
+  font-weight: 650;
+  padding: 6px 0;
+  color: var(--verd);
+}
+.local-native .north-balances tbody tr:last-child > * {
+  font-weight: 700;
+  color: var(--verd);
+  border-top: 1px solid var(--verd);
+}
+.local-native .north-balances td { font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) {
+  .local-native .economy-details > summary { padding-block: 12px; }
+  .local-native .economy-details .north-balances {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 0;
+  }
+  .local-native .north-balances .north-unit { display: none; }
+  .local-native .economy-details .north-balances col.economy-label-column { width: 21%; }
+  :root .tool-content :is(#calcResult, .local-native) .economy-details .north-balances :is(td, th) {
+    font-size: clamp(12px, 3.5vw, 14px);
+    line-height: 1.45;
+    padding: 8px 1px;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    white-space: normal;
+  }
+  :root .tool-content :is(#calcResult, .local-native) .economy-details .north-balances th:first-child { text-align: left; }
+}

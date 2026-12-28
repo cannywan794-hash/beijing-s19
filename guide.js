@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-18c189dbab1a";
+  const version = "S19-e320a16b5fa0";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
