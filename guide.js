@@ -236,6 +236,146 @@
     const result = new Date(value + offset * 86400000).toISOString().slice(0, 10);
     return /^\d{4}-\d\d-\d\d$/.test(result) && !result.startsWith("0000") ? result : "";
   }
+  // Treat the split Beijing date and clock as civil minutes. Never use
+  // the phone's timezone to choose which side of the 07:00 reset applies.
+  function scheduleGuide(second, mount, listen, nodes) {
+    const start = byId(second ? "c13StartTime" : "startTime");
+    const reset = byId(second ? "c13Day3Date" : "day4Date");
+    if (!start || !reset) return;
+    const day = second ? "第三天" : "第四天";
+    const fields = second ? ["c13Grain2Time"] :
+      ["captureTime", "migrateTime", "store3Time", "store4Time"];
+    const date = field => mount.querySelector('[data-date-for="' + field.id + '"]');
+    const minute = (date, time) =>
+      date && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+        ? Date.parse(date + "T" + time + ":00Z") / 60000 : NaN;
+    const read = field => minute(date(field).value, field.value);
+    const stamp = value => new Date(value * 60000).toISOString().slice(0, 16);
+    const short = value => stamp(value).slice(5).replace("-", "/").replace("T", " ");
+    const notify = field => {
+      for (const name of ["input", "change"])
+        field.dispatchEvent(new Event(name, { bubbles: true }));
+    };
+    const phase = document.createElement("div");
+    phase.className = "north-phase";
+    phase.innerHTML = '<div role="group" aria-label="选择当前开荒进度">' +
+      '<button type="button" data-phase="plan">' + (second ? "第二天" : "第三天") +
+      '规划</button><button type="button" data-phase="review">' + day +
+      '复查</button></div><p role="status"></p>';
+    start.closest(".time-line").after(phase);
+    nodes.push(phase);
+    const [plan, review] = phase.querySelectorAll("button");
+    const note = phase.querySelector("p");
+    const warnings = new Map();
+    const tips = {};
+    for (const id of fields) {
+      const tip = document.createElement("div");
+      tip.className = "north-clock-tip";
+      tip.innerHTML = '<span></span><button type="button" data-time-for="' + id + '"></button>';
+      byId(id).closest(".field").append(tip);
+      tips[id] = tip;
+      nodes.push(tip);
+      tip.querySelector("button").onclick = () => {
+        const field = byId(id);
+        const issue = warnings.get(field);
+        if (!issue) return;
+        const [d, time] = stamp(issue.suggested).split("T");
+        date(field).value = d;
+        field.value = time;
+        notify(field);
+        field.focus({ preventScroll: true });
+      };
+    }
+    const dayMinutes = 24 * 60, resetMinute = 7 * 60;
+    const resetAt = current =>
+      Math.floor((current - resetMinute) / dayMinutes) * dayMinutes + resetMinute;
+    function choose(offset) {
+      const current = read(start);
+      if (!Number.isFinite(current)) return;
+      const value = stamp(resetAt(current) + offset * dayMinutes).slice(0, 10);
+      if (reset.value === value) return;
+      reset.value = value;
+      notify(reset);
+    }
+    plan.onclick = () => choose(1);
+    review.onclick = () => choose(0);
+    function sync() {
+      warnings.clear();
+      const current = read(start);
+      const morning = minute(reset.value, "07:00");
+      const valid = Number.isFinite(current);
+      const since = current - morning;
+      const limit = second ? dayMinutes : 5 * 60;
+      const regular = since >= -dayMinutes && since < 0;
+      const checking = since >= 0 && since < limit;
+      plan.disabled = !valid;
+      review.disabled = !valid || current - resetAt(current) >= limit;
+      plan.setAttribute("aria-pressed", String(regular));
+      review.setAttribute("aria-pressed", String(checking));
+      let text;
+      if (!valid) text = "请填写完整的当前日期和时间。";
+      else if (!Number.isFinite(morning)) text = "选择开荒进度或填写" + day + "日期。";
+      else if (checking) text = short(morning) + " 已刷新，库存填领奖后数值，屯田和军屯只填剩余次数。";
+      else if (regular) text = short(morning) + " 刷新，军演和职业补给请勿提前计入库存。";
+      else if (second && since < -dayMinutes) text = "距离第三天刷新超过一天，请核对开服日期和当前进度。";
+      else text = second ? "已到第四天，请核对第三天日期。" :
+        "请核对第四天日期，只能在第四天 12:00 前规划。";
+      if (!valid || !Number.isFinite(morning) || since >= limit || (!second && since < -dayMinutes))
+        warnings.set(valid ? reset : start, { message: text });
+      if (note.textContent !== text) note.textContent = text;
+      function check(id, enabled, min, max, suggested, message) {
+        const field = byId(id), t = read(field);
+        const invalid = enabled && !(t >= min && t < max);
+        const tip = tips[id];
+        tip.hidden = !invalid;
+        if (!invalid) return;
+        warnings.set(field, { message, suggested });
+        tip.querySelector("span").textContent = message;
+        tip.querySelector("button").textContent = "填入 " + short(suggested);
+      }
+      const store = byId(second ? "c13Career" : "career").value === "store";
+      const planned = byId(second ? "c13Grain2" : "store3").value === "planned";
+      const evening = Math.floor(current / dayMinutes) * dayMinutes + 22 * 60;
+      // A past day-two harvest is deliberately ignored by the original
+      // form. It must never be moved to the future and paid out again.
+      const grain = second ? "c13Grain2Time" : "store3Time";
+      const past = second && read(byId(grain)) < current;
+      check(grain, store && planned && since < 0, current, morning,
+        Math.min(morning - 1, second ? Math.max(evening, current + 60) : current + 120),
+        past ? "时间已过，不补算五谷。尚未领取才需要修改。" :
+          "请填" + day + " 07:00 前的五谷时间，已领取请选「已使用」。");
+      if (!second) {
+        const capture = byId("captured").value === "no";
+        const at = read(byId("captureTime"));
+        const earliest = capture && at > current ? at : current;
+        check("captureTime", valid && capture, current, Infinity, current + 180,
+          "预计攻占时间不能早于当前时间。");
+        check("migrateTime", valid && byId("migrated").value === "no",
+          earliest, Infinity, Math.max(earliest, current + 300),
+          "预计迁城时间不能早于当前时间或攻占时间。");
+        check("store4Time", store && byId("store4").value === "custom" && (regular || checking),
+          Math.max(current, morning), morning + limit, Math.max(current, morning + 60),
+          "请填第四天 07:00 至午前的时间，不能早于当前时间。");
+      }
+    }
+    const watched = new Set([start.id, reset.id, ...fields, "c13Career", "c13Grain2",
+      "career", "store3", "store4", "captured", "migrated"]);
+    function changed(event) {
+      if (watched.has(event.target.id)) sync();
+    }
+    listen(mount, "input", changed);
+    listen(mount, "change", changed);
+    listen(byId(second ? "c13NowBtn" : "nowBtn"), "click", sync);
+    sync();
+    return (card) => {
+      for (const [field, issue] of warnings) {
+        if (!card.contains(field)) continue;
+        if (field.id === "c13Grain2Time" && read(field) < read(start)) continue;
+        const d = date(field);
+        return { field: d && !d.value ? d : field, message: issue.message };
+      }
+    };
+  }
   function addSimulationReader(head, second, submit, signal, save) {
     const button = document.createElement("button");
     button.type = "button";
@@ -331,6 +471,20 @@
     // Older WeChat WebViews ignore the :has(.date-clock) grid rule.
     for (const clock of mount.querySelectorAll(".field > .date-clock"))
       clock.parentElement.classList.add("north-clock");
+    // Give long resource choices their own row even on WebViews without :has.
+    for (const field of mount.querySelectorAll(
+      "#militaryMode,#c13MilType3,#armyCombo,#currentArmyCombo,#store4,#captured",
+    )) {
+      const cell = field.closest(".mini");
+      if (!cell) continue;
+      cell.parentElement.classList.add("north-pair");
+      if (field.id !== "captured") cell.classList.add("north-wide");
+      if (field.id === "captured" || field.id === "armyCombo")
+        cell.parentElement.lastElementChild.classList.add("north-wide");
+      if (field.id === "store4") cell.parentElement.firstElementChild.classList.add("north-wide");
+    }
+    for (const field of mount.querySelectorAll(".mil-table select"))
+      field.closest(".field").classList.add("north-military");
     if (first && document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
     first = false;
@@ -510,6 +664,8 @@
     }
     const submit = mount.querySelector("#calculate,#c13Calculate"),
       output = mount.querySelector("#result,#c13Result");
+    const timeIssue = (id === "chapter13" || id === "chapter1415") &&
+      scheduleGuide(id === "chapter13", mount, listen, nodes);
     const head = stack.querySelector(".in-card .card-head");
     if (head && (id === "chapter1112" || id === "chapter13"))
       addSimulationReader(head, id === "chapter13", submit, signal, save);
@@ -837,6 +993,14 @@
         i = labels.indexOf(current);
       if (current === "规划结果" || i === labels.length - 1) return run();
       if (i === 0 && !checkResources()) return;
+      const issue = timeIssue && timeIssue(cards[i]);
+      if (issue) {
+        reveal(issue.field);
+        issue.field.setCustomValidity(issue.message);
+        issue.field.reportValidity();
+        issue.field.setCustomValidity("");
+        return;
+      }
       finished.add(current);
       show(labels[i + 1]);
     };
