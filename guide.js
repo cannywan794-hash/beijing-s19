@@ -1,3 +1,289 @@
+// Static site. Only an explicit copy, share or GitHub navigation can move
+// feedback out of this document. Never put a draft in a session or a URL.
+(() => {
+  const version = "S19-0131e89ea110";
+  const tools = {
+    "opening-simulator": "落地推演",
+    chapter1112: "第 11—12 章",
+    chapter13: "第 13 章",
+    chapter1415: "第 14—15 章",
+    chapter1617: "第 16—17 章",
+    land9: "出生州九级地",
+    upgrades: "升级消耗速查",
+  };
+  const types = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+  function create() {
+    const dialog = document.createElement("dialog");
+    dialog.id = "northFeedback";
+    dialog.setAttribute("aria-labelledby", "northFeedbackTitle");
+    dialog.innerHTML = `
+      <header><h2 id="northFeedbackTitle">问题反馈</h2>
+        <button type="button" aria-label="关闭反馈并清空内容" data-dismiss>×</button>
+      </header>
+      <p class="report-location"></p>
+      <form autocomplete="off" novalidate>
+        <label>问题类型
+          <select name="category">
+            <option>使用问题</option><option>计算出错</option>
+            <option>页面加载</option><option>改进建议</option>
+          </select>
+        </label>
+        <label>诊断编号（选填）
+          <input name="code" maxlength="36" placeholder="报错时显示的编号" spellcheck="false">
+        </label>
+        <label>发生了什么？
+          <textarea name="description" rows="3" maxlength="1000" required
+            placeholder="请写下你点了什么、看到的结果和预期结果。"></textarea>
+        </label>
+        <div class="report-files">
+          <button type="button" data-choose>添加截图</button><span data-count></span>
+          <input type="file" hidden multiple accept="image/jpeg,image/png,image/webp">
+        </div>
+        <small>可粘贴 PNG、JPG、WebP，每张最多 2 MiB。请遮住昵称、联系方式和订单信息。</small>
+        <ul aria-label="已选截图"></ul>
+        <p role="alert" hidden></p>
+        <small>关闭后清空内容，预览不会发送反馈。</small>
+        <div class="report-footer"><button type="submit" class="report-main">预览反馈</button></div>
+      </form>
+      <section hidden>
+        <label>反馈文字<textarea rows="6" readonly></textarea></label>
+        <div data-pictures></div>
+        <div class="report-actions">
+          <button type="button" data-edit-report>返回修改</button>
+          <button type="button" data-clip>复制文字</button>
+        </div>
+        <button type="button" class="report-main" data-send>系统分享</button>
+        <p role="status" aria-live="polite"></p>
+        <small data-share-hint></small>
+        <details><summary>给项目提交公开反馈</summary>
+          <p>复制上面的文字，打开 GitHub 后登录，填写标题、粘贴文字并手动附图。请确认没有隐私信息再公开提交。</p>
+          <a href="https://github.com/cannywan794-hash/beijing-s19/issues/new" rel="noopener noreferrer" target="_blank">打开 GitHub 新建问题 ↗</a>
+        </details>
+      </section>
+      <dialog class="report-zoom" aria-label="查看截图">
+        <button type="button">返回反馈</button><img alt="截图预览">
+      </dialog>`;
+    document.body.append(dialog);
+    const find = (selector) => dialog.querySelector(selector);
+    const form = find("form"), preview = find("section");
+    const choose = find("[data-choose]"), fileInput = find('[type="file"]');
+    const description = find("[name=description]"), code = find("[name=code]");
+    const category = find("select"), text = find("textarea[readonly]");
+    const status = find('[role="status"]'), error = find('[role="alert"]');
+    const send = find("[data-send]"), clip = find("[data-clip]");
+    const zoom = find(".report-zoom");
+    zoom.querySelector("button").onclick = () => zoom.close();
+    zoom.addEventListener("close", () => zoom.querySelector("img").removeAttribute("src"));
+    const items = [];
+    let revision = 0;
+
+    function warn(message = "") {
+      error.hidden = !message;
+      error.textContent = message;
+    }
+    function count() {
+      find("[data-count]").textContent = "已选 " + items.length + " / 3 张";
+      choose.disabled = items.length === 3;
+      items.forEach(({ li }, i) => {
+        li.querySelector("[data-remove]").setAttribute("aria-label", "移除第 " + (i + 1) + " 张截图");
+        li.querySelector("[data-enlarge]").setAttribute("aria-label", "放大第 " + (i + 1) + " 张截图");
+      });
+    }
+    function remove(item) {
+      item.li.remove();
+      items.splice(items.indexOf(item), 1);
+      if (item.url) URL.revokeObjectURL(item.url);
+      if (item.reader?.readyState === 1) item.reader.abort();
+    }
+    function append(file) {
+      const li = document.createElement("li");
+      li.innerHTML = '<button type="button" data-enlarge><img alt="所选截图"></button><button type="button" data-remove>移除</button>';
+      const img = li.querySelector("img");
+      const item = { file, li };
+      if (URL.createObjectURL && URL.revokeObjectURL) {
+        item.url = URL.createObjectURL(file);
+        img.src = item.url;
+      } else {
+        item.reader = new FileReader();
+        item.reader.onload = () => { img.src = item.reader.result; };
+        item.reader.onerror = () => decline();
+        item.reader.readAsDataURL(file);
+      }
+      function decline() {
+        if (!items.includes(item)) return;
+        remove(item);
+        count();
+        warn("截图无法读取，请重新选择。");
+        edit();
+      }
+      img.onerror = decline;
+      items.push(item);
+      find("ul").append(li);
+      li.querySelector("[data-remove]").onclick = () => {
+        remove(item);
+        count();
+        warn();
+        choose.focus();
+      };
+    }
+    function attach(files) {
+      const errors = new Set();
+      for (const file of files) {
+        if (!Object.hasOwn(types, file.type)) errors.add("只支持 PNG、JPG 或 WebP。");
+        else if (!file.size || file.size > 2 * 1024 * 1024)
+          errors.add("截图不能为空或超过 2 MiB。");
+        else if (items.length === 3) errors.add("最多添加 3 张截图。");
+        else {
+          try { append(file); } catch { errors.add("无法预览图片，请换一张截图。"); }
+        }
+      }
+      count();
+      warn([...errors].join(" "));
+    }
+    choose.onclick = () => fileInput.click();
+    dialog.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-enlarge]");
+      if (!button) return;
+      const src = button.querySelector("img").getAttribute("src");
+      if (!src || zoom.open) return;
+      zoom.querySelector("img").src = src;
+      zoom.showModal();
+    });
+    fileInput.onchange = () => {
+      attach(fileInput.files);
+      fileInput.value = "";
+    };
+    dialog.addEventListener("paste", (e) => {
+      if (form.hidden || !e.clipboardData?.files?.length) return;
+      e.preventDefault();
+      attach(e.clipboardData.files);
+    });
+    function edit() {
+      revision++;
+      form.hidden = false;
+      find(".report-location").hidden = false;
+      preview.hidden = true;
+      find("details").open = false;
+      find("[data-pictures]").replaceChildren();
+      text.value = "";
+      status.textContent = "";
+      find("h2").textContent = "问题反馈";
+      dialog.scrollTop = 0;
+    }
+    function payload() {
+      const data = { title: "2A北境 · 开荒指引反馈", text: text.value };
+      if (items.length)
+        data.files = items.map(({ file }, i) =>
+          new File([file], "screenshot-" + (i + 1) + "." + types[file.type], { type: file.type }),
+        );
+      return data;
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const content = description.value.trim();
+      if (!content || content.length > 1000) {
+        warn("请填写 1 至 1000 字的问题说明。");
+        description.focus();
+        return;
+      }
+      const id = code.value.trim();
+      if (id && !/^[a-z0-9_-]{1,36}$/i.test(id)) {
+        warn("诊断编号只能包含字母、数字、短横线或下划线，也可以留空。");
+        code.focus();
+        return;
+      }
+      warn();
+      form.hidden = true;
+      find(".report-location").hidden = true;
+      preview.hidden = false;
+      find("h2").textContent = "确认反馈";
+      text.value = [
+        "【2A北境 · " + category.value + "】",
+        find(".report-location").textContent,
+        id && "诊断编号 " + id,
+        content,
+        "引擎版本 " + version,
+      ].filter(Boolean).join("\n");
+      const pictures = find("[data-pictures]");
+      pictures.replaceChildren(...items.map(({ li }) => li.querySelector("[data-enlarge]").cloneNode(true)));
+      send.hidden = typeof navigator.share !== "function";
+      if (!send.hidden && items.length) {
+        try { send.hidden = !navigator.canShare?.(payload()); }
+        catch { send.hidden = true; }
+      }
+      send.disabled = false;
+      send.textContent = items.length ? "分享文字和 " + items.length + " 张截图" : "系统分享";
+      find("[data-share-hint]").textContent = send.hidden
+        ? "复制文字后发给群管理员。" + (items.length ? "请在聊天里另附原图。" : "")
+        : "分享时请自行选择接收人。仅复制文字不会包含截图。";
+      dialog.scrollTop = 0;
+      find("[data-edit-report]").focus({ preventScroll: true });
+    };
+    find("[data-edit-report]").onclick = edit;
+    clip.onclick = async () => {
+      const active = revision;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        if (active === revision) status.textContent = "文字已复制，可以粘贴到聊天或 GitHub。";
+      } catch {
+        if (active !== revision) return;
+        text.focus();
+        text.select();
+        status.textContent = "请长按选中的文字复制。";
+      }
+    };
+    send.onclick = async () => {
+      const active = revision;
+      send.disabled = true;
+      try {
+        await navigator.share(payload());
+        if (active === revision) status.textContent = "请在接收应用中确认发送结果。";
+      } catch (e) {
+        if (active === revision)
+          status.textContent = e.name === "AbortError" ? "已取消分享。" : "无法分享，请复制文字并另附截图。";
+      } finally {
+        if (active === revision) send.disabled = false;
+      }
+    };
+    function reset() {
+      form.reset();
+      edit();
+      for (const item of items.slice()) remove(item);
+      count();
+      warn();
+    }
+    find("[data-dismiss]").onclick = () => dialog.close();
+    dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
+    return (reason) => {
+      if (dialog.open) return;
+      reset();
+      const tool = document.documentElement.dataset.activeTool;
+      const name = Object.hasOwn(tools, tool) ? tools[tool] : "开荒指引";
+      const mobile = document.documentElement.hasAttribute("data-embedded");
+      const failure = reason === "plan" || reason === "refine";
+      const context = failure ? (reason === "plan" ? "开始规划" : "继续优化") : "";
+      find(".report-location").textContent =
+        [name, context, mobile ? "手机兼容版" : "标准版"].filter(Boolean).join(" · ");
+      if (failure) {
+        category.selectedIndex = 1;
+        const diagnostic = reason === "plan" &&
+          document.querySelector("#toolMount [data-diagnostic-id]")?.textContent.trim();
+        if (diagnostic && /^[a-z0-9_-]{1,36}$/i.test(diagnostic)) code.value = diagnostic;
+      }
+      dialog.showModal();
+    };
+  }
+  let open;
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-report]");
+    if (!button) return;
+    if (!open) open = create();
+    open(button.dataset.report);
+  });
+})();
+
+;
 "use strict";
 (() => {
   const byId = (id) => document.getElementById(id);
@@ -86,11 +372,17 @@
   home.href = "./#guide";
   home.textContent = "返回首页";
   tools.append(home);
+  const feedback = document.createElement("button");
+  feedback.type = "button";
+  feedback.dataset.report = "usage";
+  feedback.innerHTML = "问题反馈<small>附截图或提建议　›</small>";
+  tools.append(feedback);
   tools.setAttribute("aria-labelledby", "northToolTitle");
   const toolTitle = tools.querySelector("b");
   toolTitle.id = "northToolTitle";
   function openTools(stagesOnly = false) {
     toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
+    feedback.hidden = stagesOnly;
     for (const link of tools.querySelectorAll("a")) {
       const id = link.dataset.stage;
       link.hidden = link === home
@@ -708,7 +1000,7 @@
     const actions = document.createElement("div");
     actions.className = "north-replan";
     actions.innerHTML =
-      '<span role="status"></span><button type="button" data-old>查看上次结果</button><button type="button" data-repeat>重新规划</button>';
+      '<span role="status"></span><button type="button" data-report="plan" hidden>反馈问题</button><button type="button" data-old>查看上次结果</button><button type="button" data-repeat>重新规划</button>';
     const lastPlan = actions.querySelector("[data-old]");
     const repeat = actions.querySelector("[data-repeat]");
     const foot = make(
@@ -800,6 +1092,7 @@
     function updateActions() {
       const stale = renderedState === "stale";
       actions.hidden = all || !(stale || retry);
+      actions.querySelector("[data-report]").hidden = !retry;
       actions.querySelector("span").textContent = retry
         ? "核对参数后可直接重试"
         : "参数已变更";

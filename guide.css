@@ -1570,3 +1570,170 @@ body:before,
   min-height: 44px;
   padding: 8px 6px;
 }
+
+/* Keep the feedback form out of the planner's editable and saved fields. */
+.offline-help form button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.offline-help form,
+#northFeedback header,
+#northFeedback .report-actions,
+#northFeedback .report-files,
+.north-tools button[data-report]:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.north-tools button[data-report] {
+  width: 100%;
+  height: auto;
+  border-top: 1px solid var(--hair);
+  padding: 14px 10px;
+  font-size: 16px;
+  font-weight: 400;
+}
+#northFeedback {
+  box-sizing: border-box;
+  width: min(94vw, 450px);
+  max-width: 94vw;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 20px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  margin: auto;
+  font: 15px/1.55 system-ui, sans-serif;
+}
+#northFeedback::backdrop { background: #15231fb0; }
+#northFeedback [hidden], .north-tools [data-report][hidden] { display: none !important; }
+#northFeedback header {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hair);
+  padding-block: 8px;
+}
+#northFeedback h2 {
+  font: bold 22px var(--north-serif);
+  margin: 0;
+}
+#northFeedback .report-location {
+  margin: 12px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--verd);
+  background: var(--verd-soft);
+  overflow-wrap: anywhere;
+}
+#northFeedback label { display: block; margin-bottom: 12px; font-weight: 600; }
+#northFeedback input, #northFeedback select, #northFeedback textarea {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--hair-strong);
+  border-radius: 8px;
+  font: 400 16px/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+  padding: 9px 10px;
+  resize: vertical;
+}
+#northFeedback textarea[readonly] { user-select: text; -webkit-user-select: text; }
+#northFeedback :focus-visible { outline: 2px solid var(--verd); outline-offset: 1px; }
+#northFeedback button {
+  font: 600 15px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  padding: 8px 14px;
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--hair-strong);
+  border-radius: 8px;
+}
+#northFeedback [data-dismiss] { font-size: 25px; width: 44px; border: none; padding: 0; }
+#northFeedback small, #northFeedback [data-count] {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+#northFeedback small { margin: 8px 0; }
+#northFeedback ul, #northFeedback [data-pictures] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+#northFeedback img {
+  width: 100%;
+  height: 88px;
+  object-fit: contain;
+  background: var(--page);
+  border-radius: 8px;
+}
+#northFeedback li button { width: 100%; color: var(--cinnabar); padding-inline: 3px; }
+#northFeedback button[data-enlarge] {
+  width: 100%;
+  border: none;
+  padding: 0;
+  cursor: zoom-in;
+}
+#northFeedback [data-enlarge] img { display: block; }
+#northFeedback li [data-enlarge] img { height: 64px; }
+#northFeedback .report-zoom {
+  background: var(--surface);
+  padding: 8px;
+  border-radius: 12px;
+  width: 92vw;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow: auto;
+}
+#northFeedback .report-zoom img {
+  display: block;
+  margin-top: 8px;
+  height: auto;
+  max-height: 74vh;
+}
+#northFeedback .report-footer {
+  position: sticky;
+  bottom: -1px;
+  padding-bottom: 6px;
+  background: var(--surface);
+}
+#northFeedback .report-actions button { flex: 1; }
+#northFeedback button.report-main {
+  background: #25453d;
+  color: #fffaed;
+  font-size: 16px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+}
+#northFeedback button:disabled { opacity: 0.6; }
+#northFeedback p { margin: 10px 0; font-size: 14px; }
+#northFeedback [role="alert"] { color: var(--cinnabar); }
+#northFeedback [role="status"], #northFeedback a { color: var(--verd); }
+#northFeedback details { margin-top: 12px; border-top: 1px solid var(--hair); }
+#northFeedback summary, #northFeedback a { cursor: pointer; padding-block: 12px; }
+#northFeedback a { display: inline-block; }
+@media (max-width: 375px) {
+  .north-tools button[data-report] { font-size: 14px; padding-inline: 6px; }
+  #northFeedback { padding-inline: 12px; }
+  #northFeedback label { margin-bottom: 9px; }
+}

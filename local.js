@@ -190,11 +190,13 @@ window.localPanel = (footer) => {
   const c = document.createElement("div");
   c.className = "pass-links offline-links";
   c.innerHTML =
-    '<button type="button">本地计算 · 使用说明</button><a href="./fenglang/" target="_blank">封狼居胥图鉴 ↗</a>';
+    '<button type="button">本地计算 · 使用说明</button><button type="button" data-report="usage">问题反馈</button><a href="./fenglang/" target="_blank">封狼居胥图鉴 ↗</a>';
   const dialog = document.createElement("dialog");
   dialog.className = "offline-help";
   dialog.innerHTML =
     '<h2>开荒指引使用说明</h2><p>选择章节，填入当前库存、每小时产量及已完成任务。数量按页面标注输入，资源以万为单位。已到账奖励应计入库存。</p><p>本地引擎比较多种升级顺序和军屯分配。结果为估算，无需登录或购买。拒绝熬夜路线允许零点操作，之后休息至 07:00。自动到账不受限制。</p><p>冲榜按截止时间估算升级繁荣，部分职业与赛季奖励尚未完整实现。各章节的假设见规划结果。</p><p>会话仅保存在此浏览器。清理站点数据会移除这些记录。</p><form method="dialog"><button class="primary">知道了</button></form>';
+  dialog.querySelector("form").insertAdjacentHTML("afterbegin",
+    '<button type="button" class="secondary" data-report="usage">问题反馈</button>');
   footer.prepend(c);
   document.body.append(dialog);
   const openRules = () => dialog.showModal();
@@ -212,6 +214,7 @@ window.northRefineError = (root, error) => {
   status.textContent = error.code === "network_error"
     ? "优化中断，原方案已保留。请检查网络后重试。"
     : "优化未完成，原方案已保留。" + (error.message || "请重试。");
+  status.insertAdjacentHTML("beforeend", '<button type="button" class="pass-link" data-report="refine">反馈问题</button>');
 };
 const routeControls =
   "[data-economic-route], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
@@ -708,12 +711,43 @@ window.localRender = (root, result, input, selected) => {
       '</tbody></table><p class="hint">按起始库存和自然产量估算，未扣除未开箱和后续补给。</p></div>'
     );
   }
+  function receiptTitle({ fixed, flexible }) {
+    const parts = fixed.map((n, i) =>
+      n ? ["木材", "铁矿", "石料"][i] + "+" + fmt(n * 10000) + "万" : "",
+    ).filter(Boolean);
+    if (flexible) parts.push("可分配" + fmt(flexible * 10000) + "万");
+    return "赛季资源到账（" + parts.join("，") + "）";
+  }
+  // Scheduled amounts are predictions, never additional ledger entries.
+  // Re-evaluate against the selected route (including advice previews).
+  function afterFinish(r) {
+    if (r.completeReview || r.ranking || !Number.isFinite(r.end)) return [];
+    const later = [];
+    function append(t, title) {
+      if (!(t > r.end)) return;
+      const note = t <= comparisonAt ? "仅用于对比结算" : "未用于升级";
+      later.push({ t, title: title + "（路线结束后到账，" + note + "）" });
+    }
+    for (const receipt of input.seasonalEvents ?? [])
+      if (receipt.flexible || receipt.fixed.some(Boolean))
+        append(receipt.t, receiptTitle(receipt));
+    if (day === 2)
+      for (const { t, levels } of input.sieges ?? [])
+        append(t, "同盟攻城 · " + levels.map((n) => n + "级城").join("、"));
+    return later;
+  }
   // Group successive plots within a chapter, retaining all the individual
   // production changes in the ledger.
   function firstTimeline(events) {
     let taken = input.reviewLandCount ?? 0;
     const points = [];
-    for (const e of events) {
+    for (const [index, e] of events.entries()) {
+      if (e.seasonalBatch) {
+        points.push({ ...e, kind: "income", title: receiptTitle(e.seasonalBatch) });
+        continue;
+      }
+      // A mixed receipt has a separate credit entry in the ledger.
+      if (e.flexibleGrant && events[index - 1]?.seasonalBatch?.flexible) continue;
       if (e.kind === "cost") {
         points.push(e);
         continue;
@@ -766,6 +800,9 @@ window.localRender = (root, result, input, selected) => {
       } else if (e.kind === "allocation" && e.pool === "自选资源")
         points.push({
           ...e,
+          // The native timeline accepts raw units, while the engine counts
+          // whole lots. Use the amount actually moved to inventory.
+          count: e.amount[e.resource],
           source: e.t < reference ? "flexCurrent" : "flexNext",
         });
     }
@@ -1106,16 +1143,7 @@ window.localRender = (root, result, input, selected) => {
       )
         continue;
       let title = e.title;
-      if (e.seasonalBatch) {
-        const { fixed, flexible } = e.seasonalBatch;
-        const parts = fixed
-          .map((n, i) =>
-            n ? ["木材", "铁矿", "石料"][i] + "+" + fmt(n * 10000) + "万" : "",
-          )
-          .filter(Boolean);
-        if (flexible) parts.push("可分配" + fmt(flexible * 10000) + "万");
-        title = "赛季资源到账（" + parts.join("，") + "）";
-      }
+      if (e.seasonalBatch) title = receiptTitle(e.seasonalBatch);
       if (e.expeditionGrant)
         title =
           "远征/封狼居胥预计奖励到账（按" +
@@ -1139,6 +1167,7 @@ window.localRender = (root, result, input, selected) => {
       }
       ls.push({ ...e, title, upgrade: e.kind === "cost" });
     }
+    ls.push(...afterFinish(r));
     const remaining = r.economy.expeditionRemaining;
     const pastExpedition = r.start >= reference + 310 * 60000;
     const reminder = pastExpedition
@@ -1147,9 +1176,11 @@ window.localRender = (root, result, input, selected) => {
     const advice = key === "investment" && result.advice;
     const manualTip = result.manualComparison && advice?.kind !== "rescue"
       ? ui.manual("chapter13", result.manualComparison, key, input) : "";
+    const manualNote = manualTip
+      ? '<p class="hint" data-manual-note>上方路线按已填的五谷和军屯设置计算。下方试算不改变这些设置。</p>' : "";
     return `<article class="card result-hero">
       <div class="card-head"><h2>${preview ? "建议路线预览" : "模拟结果"}</h2></div>
-      ${preview ? "" : alert + '<section class="goal-block economic-comparison">' + summary + manualTip +
+      ${preview ? "" : alert + '<section class="goal-block economic-comparison">' + summary + manualNote + manualTip +
         (tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : "") + "</section>"}
       ${chapterAdvice(advice, preview, novice)}
       <div class="time-cards">
@@ -1379,9 +1410,10 @@ window.localRender = (root, result, input, selected) => {
             .filter(
               (e) =>
                 !e.alignment &&
+                !(e.seasonalBatch && e.t > r.end && !r.ranking) &&
                 (e.kind !== "allocation" || e.pool === "自选资源") &&
                 (e.kind !== "supply" ||
-                  (day === 3 && e.title.startsWith("经商 · "))) &&
+                  e.seasonalBatch || (day === 3 && e.title.startsWith("经商 · "))) &&
                 !(
                   day === 3 &&
                   ((e.kind === "chapter" &&
@@ -1426,8 +1458,10 @@ window.localRender = (root, result, input, selected) => {
                       "）";
                 }
               }
+              if (e.seasonalBatch) title = receiptTitle(e.seasonalBatch);
               return { ...e, title, upgrade: e.kind === "cost" };
             });
+    if (!pastLimit) points.push(...afterFinish(r));
     const landNotice =
       day === 3 || day === 1
         ? '<p class="hint">实际土地等级、攻占及开发耗时不同，完成时间可能偏移。' +
@@ -2317,11 +2351,20 @@ function dayFourView(result, input) {
       return {
         t,
         type: "receipt",
+        seasonalReceipt: e.title.includes("赛季限定额外资源"),
         source: army?.source ?? e.title.replace(/^领取任务/, "task-"),
         amount,
       };
     }
     if (e.kind === "supply") {
+      if (e.flexibleGrant && e.title.includes("赛季限定"))
+        return {
+          t, type: "event", seasonalReceipt: true,
+          event: {
+            type: "flexible", source: e.title.split(" · ")[0],
+            amount: e.flexibleGrant,
+          },
+        };
       const event = input.events?.find(
         (x) =>
           x.key === "fenglang" && x.t === t && e.title.startsWith(x.source),
