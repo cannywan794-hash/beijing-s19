@@ -69,6 +69,29 @@
   margin-top: 8px;
   min-height: 44px;
 }
+.north-troop-gate {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: var(--ink-2);
+  background: var(--sunken);
+  border-left: 3px solid var(--verd);
+  border-radius: 3px 9px 9px 3px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.north-troop-gate strong {
+  color: var(--verd);
+  font-size: 14px;
+}
+@media (max-width: 390px) {
+  [data-active-tool="chapter1617"] .result-hero .recommend .rec em {
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+}
 .north-troop-times {
   display: grid;
   grid-template-columns: auto auto;

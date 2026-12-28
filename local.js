@@ -127,6 +127,26 @@ window.northArmyOutdated = (result, input) => {
     military.some((e) => e.t > input.start && auto(e))
   );
 };
+// A trial may require battles but no regeneration. Recalculate both gates
+// on restore rather than treating a start-time estimate as a stale result.
+window.northTroopChecks = (input, read, gate, estimate) => {
+  if (input?.chapter !== 16) return null;
+  try {
+    const sample = read(gate(20).minimumLevel);
+    if (sample.start !== input.start) return null;
+    const checks = {};
+    for (const barracks of [20, 21]) {
+      const targetLevel = gate(barracks).minimumLevel;
+      const run = estimate({ ...sample, targetLevel });
+      if (!run.reachable || run.finish !== input["ready" + barracks]) return null;
+      checks[barracks] = { ...run, targetLevel, land: sample.battleLevel };
+    }
+    return checks;
+  } catch {
+    // A malformed saved field must not prevent the rest of the form loading.
+    return null;
+  }
+};
 // The requested level is independent of the two troop gates used by the planner.
 window.northLevelTimes = (box, input, result, gate, format, estimate) => {
   const { start, battleLevel, targetLevel } = input;
@@ -136,15 +156,17 @@ window.northLevelTimes = (box, input, result, gate, format, estimate) => {
   for (const barracks of [20, 21]) {
     const target = gate(barracks).minimumLevel;
     levels.add(target);
-    const { finish, reachable, reason } = result["ready" + barracks];
+    const { finish, reachable, reason, battles } = result["ready" + barracks];
     const label = document.createElement("dt");
     const value = document.createElement("dd");
     label.textContent = barracks + " 级军营 · " + target + " 级";
     value.textContent = !reachable
       ? reason
-      : finish <= start
+      : !battles
         ? "等级已达标"
-        : format(finish);
+        : finish <= start
+          ? "还需 " + battles + " 场，无需等体力"
+          : format(finish);
     list.append(label, value);
   }
   box.append(list);
@@ -513,7 +535,7 @@ function routeSelection(result, priority) {
     comparisonAt, manual, armyOption, routes,
   };
 }
-window.localRender = (root, result, input, selected) => {
+window.localRender = (root, result, input, selected, troopChecks) => {
   const { day, candidates, limit } = result;
   // A local tab replaces its own buttons and stops the native click
   // handler. Save only explicit selections, never a restore or preview.
@@ -2142,6 +2164,24 @@ window.localRender = (root, result, input, selected) => {
             hero.querySelector(".time-cards") ??
             picker
           ).after(schedule);
+        const gate = troopChecks?.[r.barracksAt16];
+        if (gate && gate.finish <= r.chapter16At) {
+          const section = document.createElement("div");
+          section.className = "north-troop-gate";
+          const label = document.createElement("strong");
+          label.textContent = "军营 " + r.barracksAt16 + " 级 · 三将各 " +
+            gate.targetLevel + " 级";
+          const detail = document.createElement("span");
+          detail.textContent = gate.battles
+            ? "还需打 " + gate.land + " 级地 " + gate.battles + " 场，" +
+              (gate.extraUsed ? "每将补 " + gate.extraUsed + " 体力，" : "") +
+              (gate.waitMinutes ? "预计 " + time(gate.finish) + " 达到等级要求。" : "无需等体力。") +
+              "未计行军和战斗时间。"
+            : "起算时等级已达标。";
+          detail.append("过章前请补满 25,000 兵。");
+          section.append(label, detail);
+          (hero.querySelector(".time-cards") ?? picker).after(section);
+        }
       }
     }
     if (day === 2 && hero) {
