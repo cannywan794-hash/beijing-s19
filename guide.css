@@ -947,6 +947,15 @@ body:before,
 .north-tools a[hidden] {
   display: none;
 }
+.north-tools #offlineStatus {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--verd);
+  background: var(--verd-soft);
+  border-radius: 6px;
+}
 .north-tools form {
   position: sticky;
   top: 0;

@@ -1,27 +1,68 @@
-var define_MANIFEST_default = [["index.html", "ErsCotHqZJCYFjo67Q24NWZ7FArmUleQqrZ3UW22Y0Y="], ["opening.html", "or1icnfFTjZ9bgs8LgQY5HrKXYHFhXmwQVXPzd27fYU="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=6abef07f9475", "ar7wf5R1QrtGiDfIoT4v5ltZnGMHPUhEnghSV7q0NWY="], ["assets/browser-plan.js?v=c608ef78e0ab", "xgjveOCrdh9Lr4dnViZpTN4JKSknohGWUf7tbZJLMtc="], ["planner.worker.js?v=37e810ffd229", "N+gQ/9Ipc1H6DBOS88bMpnmrkdS4wfVko3tlp/0g9q8="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "ZGzs213hRu+vqV0wgQG4r/AOaoHRXAava6NTgfkA5g8="]];
+var define_MANIFEST_default = [["index.html", "8WWJe5nZDMK6mXWi9kkG1gtcnyn/Qs1S6NJhuQOduBY="], ["opening.html", "ik7KUjCM3d0aJeUfM85+5nhOAIK00e+oCt6WeJ5Sioo="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=c34fd42ab0b8", "w0/UKrC4VA2q3/M3Wd5g/GRyqKj8orddrTNCfT5WOVQ="], ["assets/browser-plan.js?v=db7c97214798", "23yXIUeYzjXqMY0xjXjBtc36HpfIPAeEiD6TiOUpb9o="], ["planner.worker.js?v=37e810ffd229", "N+gQ/9Ipc1H6DBOS88bMpnmrkdS4wfVko3tlp/0g9q8="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "HjZxte2rgwUydk3CP4p/sSEN2/GdjKdvyLt7JxDN9Qk="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "904aa134a085";
+const name = prefix + "c7cc01a2fb14";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
     "sha256-" + integrity
   ])
 );
+async function inlineFiles() {
+  var _a;
+  if (typeof MessageChannel === "undefined" || typeof TextEncoder === "undefined" || !((_a = self.crypto) == null ? void 0 : _a.subtle) || !self.clients.matchAll) return;
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const mobile = clients.find((client) => client.url.split(/[?#]/)[0] === scope + "mobile.html");
+  if (!mobile) return;
+  const { port1, port2 } = new MessageChannel();
+  let timer;
+  try {
+    return await new Promise((resolve) => {
+      timer = setTimeout(resolve, 1e3);
+      port1.onmessage = (event) => resolve(event.data);
+      port1.onmessageerror = () => resolve();
+      mobile.postMessage("north-public-assets", [port2]);
+    });
+  } finally {
+    clearTimeout(timer);
+    port1.close();
+  }
+}
+async function reuse(cache, request, assets) {
+  const path = request.url.slice(scope.length).split("?")[0];
+  const type = path === "mobile.css" ? "text/css" : path === "planner.worker.js" || path === "assets/browser-plan.js" ? "text/javascript" : path.startsWith("assets/") && path.endsWith(".json") ? "application/json" : null;
+  if (!type || typeof assets[path] !== "string") return false;
+  const bytes = new TextEncoder().encode(assets[path]);
+  const digest = await self.crypto.subtle.digest("SHA-256", bytes);
+  if ("sha256-" + btoa(String.fromCharCode(...new Uint8Array(digest))) !== request.integrity)
+    return false;
+  await cache.put(request, new Response(bytes, {
+    headers: { "Content-Type": type + ";charset=utf-8" }
+  }));
+  return true;
+}
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(name);
-      await cache.addAll(
-        Array.from(
-          files,
-          ([url, integrity]) => new Request(url, {
-            integrity,
-            redirect: "error",
-            cache: url.includes("?v=") ? "default" : "no-cache"
-          })
-        )
-      );
+      const assets = await inlineFiles().catch(() => null);
+      const fetchList = [];
+      for (const [url, integrity] of files) {
+        const request = new Request(url, {
+          integrity,
+          redirect: "error",
+          cache: url.includes("?v=") ? "default" : "no-cache"
+        });
+        if (assets && await reuse(cache, request, assets).catch(() => false)) continue;
+        fetchList.push(request);
+      }
+      try {
+        await cache.addAll(fetchList);
+      } catch (error) {
+        if (assets) await caches.delete(name).catch(() => {
+        });
+        throw error;
+      }
       await self.skipWaiting();
     })()
   );

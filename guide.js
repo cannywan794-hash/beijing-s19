@@ -377,12 +377,18 @@
   feedback.dataset.report = "usage";
   feedback.innerHTML = "问题反馈<small>附截图或提建议　›</small>";
   tools.append(feedback);
+  const offline = document.createElement("p");
+  offline.id = "offlineStatus";
+  offline.setAttribute("role", "status");
+  offline.hidden = true;
+  tools.append(offline);
   tools.setAttribute("aria-labelledby", "northToolTitle");
   const toolTitle = tools.querySelector("b");
   toolTitle.id = "northToolTitle";
   function openTools(stagesOnly = false) {
     toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
     feedback.hidden = stagesOnly;
+    offline.hidden = stagesOnly || !offline.textContent;
     for (const link of tools.querySelectorAll("a")) {
       const id = link.dataset.stage;
       link.hidden = link === home
