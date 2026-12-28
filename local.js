@@ -2210,6 +2210,26 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }
       }
     }
+    if (day === 1 && hero && !r.completeReview) {
+      const learning = r.timeline.filter(e => e.kind === "cost" &&
+        (e.key === "goose" || e.key === "square"));
+      if (learning.length) {
+        const order = document.createElement("section");
+        order.className = "north-formations";
+        order.setAttribute("aria-label", "阵法学习顺序");
+        const heading = document.createElement("strong");
+        heading.textContent = learning.length === 1 ? "剩余阵法" : input.goosePriority === false
+          ? "阵法按资源安排" : "优先雁形阵";
+        order.append(heading);
+        for (const step of learning) {
+          const row = document.createElement("span");
+          row.textContent = (step.key === "goose" ? "雁形阵" : "方圆阵") +
+            " · " + dateLabel(step.t);
+          order.append(row);
+        }
+        hero.querySelector(".time-cards")?.after(order);
+      }
+    }
     if (day === 2 && hero) {
       const bindPreviews = () => {
         for (const button of hero.querySelectorAll("[data-preview-plan]"))
@@ -2386,6 +2406,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
+      const optional = input.goosePriority === false && input.career === "store";
       let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
         "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
       if (r.chapter11At === otherPlan.chapter11At && !common?.buffered) {
@@ -2420,7 +2441,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        freeOpening ? (common?.buffered ? "返回稳妥安排" : "返回第11章优先") : "查看自由安排",
+        freeOpening
+          ? (common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
+          : optional && otherPlan.chapter12At < r.chapter12At
+            ? "查看更早方案" : "查看自由安排",
         message,
         heading,
       );

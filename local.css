@@ -114,6 +114,26 @@
     margin-top: 4px;
   }
 }
+.north-formations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.north-formations strong {
+  color: var(--verd);
+}
+@media (max-width: 520px) {
+  .north-formations {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+  }
+}
 .offline-refine {
   display: flex;
   align-items: center;
