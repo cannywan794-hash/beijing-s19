@@ -200,6 +200,32 @@
   display: block;
 }
 
+.local-native .north-advice-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--sunken);
+  border-left: 3px solid var(--verd);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.local-native .north-advice-status,
+.local-native #c13Alternative {
+  margin-top: 12px;
+}
+.north-advice-status strong {
+  display: block;
+  color: var(--verd);
+  margin-bottom: 2px;
+}
+.local-native .north-advice-status button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 10px;
+}
 .local-native #c13DeadlineAlert {
   color: var(--ink);
   background: var(--error-bg);

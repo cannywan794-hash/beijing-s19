@@ -203,6 +203,91 @@ window.localPanel = (footer) => {
   c.querySelector("button").onclick = openRules;
   return { open: openRules, openRules, decorateTool: () => () => {} };
 };
+// Request handles and timers belong to this page, never to saved sessions.
+const adviceJobs = new WeakMap();
+window.northAdvicePlanner = (controller, root) => {
+  let active;
+  const cancel = () => active?.cancel();
+  function start(request, callbacks) {
+    cancel();
+    const job = { cancel: () => finish("interrupted") };
+    active = job;
+    let primary, timer, edits;
+    function finish(state, advice) {
+      if (active !== job) return;
+      active = null;
+      clearTimeout(timer);
+      edits?.disconnect();
+      controller.cancel();
+      if (!primary) return;
+      adviceJobs.delete(primary);
+      if (root.dataset.state === "stale") state = "interrupted";
+      if (state) primary.adviceState = state;
+      else {
+        delete primary.adviceState;
+        if (advice) primary.advice = advice;
+      }
+      job.refresh?.();
+      if (state !== "interrupted") root.dispatchEvent(new Event("north:choice"));
+    }
+    const fail = error => {
+      if (active !== job) return;
+      finish("failed");
+      if (!primary) callbacks.onError(error);
+    };
+    const invalid = () => fail(Object.assign(
+      Error("路线核验未通过，请重新规划。"), { code: "ledger_failed" },
+    ));
+    const handle = controller.start({
+      ...request, options: { ...request.options, streamAdvice: true },
+    }, {
+      onProgress(text, message, version) {
+        if (active !== job) return;
+        if (!message?.primary) {
+          if (!primary) callbacks.onProgress(text);
+          return;
+        }
+        const plan = message.primary;
+        if (primary || message.engineVersion !== version ||
+            message.ruleVersion !== request.ruleVersion ||
+            !plan.local || plan.day !== 2 || !plan.routes?.yield?.ledgerVerified ||
+            Object.values(plan.routes).some(r => r && !r.ledgerVerified) ||
+            (plan.contingencyRoute && !plan.contingencyRoute.ledgerVerified))
+          return invalid();
+        primary = plan;
+        // A saved copy restored before the reply must never show a spinner.
+        primary.adviceState = "interrupted";
+        job.kind = message.comparison;
+        job.stop = () => finish("stopped");
+        adviceJobs.set(primary, job);
+        callbacks.onResult(primary, message);
+        if (active !== job) return;
+        edits = new MutationObserver(() => {
+          if (root.dataset.state === "stale") job.cancel();
+        });
+        edits.observe(root, { attributes: true, attributeFilter: ["data-state"] });
+        if (root.dataset.state === "stale") return job.cancel();
+        timer = setTimeout(() => finish("timeout"), 15000);
+      },
+      onResult(result, message) {
+        if (active !== job) return;
+        if (!primary) {
+          if (result.adviceOnly) return invalid();
+          active = null;
+          return callbacks.onResult(result, message);
+        }
+        const a = result.advice;
+        if (!result.adviceOnly || a === undefined ||
+            (a && (a.kind !== job.kind || !a.route?.ledgerVerified ||
+              (a.extra && !a.extra.route?.ledgerVerified)))) return invalid();
+        finish(null, a);
+      },
+      onError: fail,
+    });
+    return { id: handle.id, cancel: job.cancel };
+  }
+  return { start, cancel };
+};
 // Keep a completed route usable across interruptions only while it still
 // belongs to the current inputs. A real edit always wins over a late reply.
 window.northRefining = (root) =>
@@ -905,7 +990,23 @@ window.localRender = (root, result, input, selected) => {
     });
   }
   function chapterAdvice(advice, preview, novice) {
-    if (!advice) return "";
+    if (!advice) {
+      const job = adviceJobs.get(result);
+      const note = job
+        ? job.kind === "rescue" ? "正在试算新手期内的过章方案…" : "正在比较放宽安全时间后的收益…"
+        : {
+          interrupted: "上次未完成建议计算。",
+          timeout: "建议计算超时。",
+          stopped: "已停止比较。",
+          failed: "建议计算中断。",
+        }[result.adviceState];
+      if (!note) return "";
+      return '<div class="north-advice-status" data-advice-status role="status"><span><strong>' +
+        (job ? "主路线已就绪" : "已保留主路线") + "</strong>" +
+        note + (job ? "" : "重新规划可再试。") +
+        '</span>' + (job ? '<button type="button" class="secondary" data-stop-advice>停止比较</button>' : "") +
+        "</div>";
+    }
     const clock = t => ui.date(t).split(" ")[1];
     const offers = preview ? [preview] : [advice, advice.extra].filter(Boolean);
     const cards = offers.map(offer => {
@@ -1189,12 +1290,13 @@ window.localRender = (root, result, input, selected) => {
       <div class="card-head"><h2>${preview ? "建议路线预览" : "模拟结果"}</h2></div>
       ${preview ? "" : alert + '<section class="goal-block economic-comparison">' + summary + manualNote + manualTip +
         (tips.length ? '<p class="hint">' + esc(tips.join(" ")) + "</p>" : "") + "</section>"}
-      ${chapterAdvice(advice, preview, novice)}
       <div class="time-cards">
         <div class="time-card"><span>第13章</span><strong>${dateLabel(r.chapterAt)}</strong><small data-result-date>${ui.date(r.chapterAt).split(" ")[0]}</small></div>
         <div class="time-card"><span>${before ? "次日石工所" : "过章时石工所"}</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) : "保持当前等级"}</small></div>
         <div class="time-card">${thirdCard}</div>
-      </div></article>
+      </div>
+      ${key === "investment" ? chapterAdvice(advice, preview, novice) : ""}
+      </article>
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div>
         <div class="alloc-grid">${allocations}</div><div class="alloc-career"><h4>职业与固定资源</h4>${receipts.map((line) => "<p>" + esc(line) + "</p>").join("") || "<p>没有额外职业资源。</p>"}
         <p>${reminder} <a href="./fenglang/" target="_blank" rel="noopener">查看封狼居胥图鉴</a>${remaining != null ? " 预计箱子还剩 " + Number(remaining) + " 个。" : ""}</p></div>
@@ -1795,18 +1897,45 @@ window.localRender = (root, result, input, selected) => {
       }
     }
     if (day === 2 && hero) {
-      for (const button of hero.querySelectorAll("[data-preview-plan]")) {
-        button.onclick = event => {
-          event.stopPropagation();
-          if (root.dataset.state === "stale") return;
-          const mode = button.dataset.previewPlan;
-          if (preview) delete result.previewPlan;
-          else result.previewPlan = mode;
-          write(key);
-          saveChoice();
-          const back = panel.querySelector('[data-preview-plan="' + mode + '"]');
-          back?.focus({ preventScroll: true });
-          back?.closest(".north-route-switch").scrollIntoView({ block: "center", behavior: "instant" });
+      const bindPreviews = () => {
+        for (const button of hero.querySelectorAll("[data-preview-plan]"))
+          button.onclick = event => {
+            event.stopPropagation();
+            if (root.dataset.state === "stale") return;
+            const mode = button.dataset.previewPlan;
+            if (preview) delete result.previewPlan;
+            else result.previewPlan = mode;
+            write(key);
+            saveChoice();
+            const back = panel.querySelector('[data-preview-plan="' + mode + '"]');
+            back?.focus({ preventScroll: true });
+            back?.closest(".north-route-switch").scrollIntoView({ block: "center", behavior: "instant" });
+          };
+      };
+      bindPreviews();
+      const job = adviceJobs.get(result);
+      if (job) {
+        const stop = hero.querySelector("[data-stop-advice]");
+        if (stop) stop.onclick = job.stop;
+        // Patch only the waiting row. A tab change, an expanded ledger or
+        // the user's current position must survive a delayed suggestion.
+        job.refresh = () => {
+          const row = hero.querySelector("[data-advice-status]");
+          if (!row) return;
+          if (root.dataset.state === "stale") return row.remove();
+          const anchor = row.getBoundingClientRect().bottom < 0
+            ? panel.querySelector(".alloc-card") : null;
+          const before = anchor?.getBoundingClientRect().top;
+          if (result.advice?.kind === "rescue") {
+            hero.querySelector("[data-manual-note]")?.remove();
+            hero.querySelector("[data-manual-tip]")?.remove();
+          }
+          row.outerHTML = chapterAdvice(result.advice, null, result.newbie ?? reference + 180 * 60000);
+          bindPreviews();
+          if (anchor) {
+            const offset = anchor.getBoundingClientRect().top - before;
+            if (offset) window.scrollBy(0, offset);
+          }
         };
       }
       const schedule = creditSchedule(r.timeline);
