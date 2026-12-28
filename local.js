@@ -218,13 +218,14 @@ window.northRefineError = (root, error) => {
 };
 const routeControls =
   "[data-economic-route], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
-function refineRoute(root, panel, key, more) {
+function refineRoute(root, panel, key, more, priority) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
   if (!submit || !cancel || submit.disabled || root.dataset.state === "stale") return;
   const status = panel.querySelector("[data-refine-status]");
   const controls = [...panel.querySelectorAll(routeControls)].filter(el => !el.disabled);
   root.dataset.refiningRoute = key;
+  if (priority) root.dataset.refiningPriority = priority;
   delete status.dataset.failed;
   status.textContent = "正在优化，当前显示上一次完整方案。";
   more.textContent = "停止优化";
@@ -237,10 +238,11 @@ function refineRoute(root, panel, key, more) {
     if (submit.disabled) return;
     observer.disconnect();
     delete root.dataset.refiningRoute;
+    delete root.dataset.refiningPriority;
     // Success replaces the entire panel, including the old controls.
     if (!root.contains(more)) return;
     more.textContent = "继续优化";
-    more.onclick = () => refineRoute(root, panel, key, more);
+    more.onclick = () => refineRoute(root, panel, key, more, priority);
     if (stale) {
       status.textContent = "";
       return;
@@ -269,11 +271,16 @@ window.localRender = (root, result, input, selected) => {
     result.alternative ?? (day === 3 && result.earlierResearch);
   const alternate =
     (day === 4 || day === 3 || day === 2) && option?.timeline && option;
-  const useAlternate = alternate && result.useAlternate;
   const earlierBarracks =
     day === 3 &&
     alternate &&
     alternate.chapter14At < result.routes.fastest.chapter14At;
+  // Apply the current priority only to a successful in-place refinement.
+  // New calculations use the planner default, saved plans retain their choice.
+  if (earlierBarracks && result.refined && !result.selectedRoute &&
+      root.dataset.refiningRoute && root.dataset.refiningPriority)
+    result.useAlternate = root.dataset.refiningPriority === "14";
+  const useAlternate = alternate && result.useAlternate;
   const quick = day === 2 && useAlternate && result.quickComparison;
   const stoneTable = earlierBarracks && result.stoneComparison;
   const stone = useAlternate && stoneTable;
@@ -1847,7 +1854,7 @@ window.localRender = (root, result, input, selected) => {
         tip.before(hint);
       } else tip.append(hint);
     }
-    function routeSwitch(attr, flag, label, text, heading) {
+    function routeSwitch(attr, flag, label, text, heading, times) {
       const block = document.createElement("div");
       block.className = "offline-refine north-route-switch";
       const info = document.createElement("div");
@@ -1857,7 +1864,20 @@ window.localRender = (root, result, input, selected) => {
         info.append(title);
       }
       const note = document.createElement("small");
-      note.textContent = text;
+      if (times) {
+        const list = document.createElement("span");
+        list.className = "north-priority-times";
+        list.setAttribute("aria-label", "当前时间与切换后的时间");
+        for (const [name, from, to] of times) {
+          const title = document.createElement("span");
+          title.textContent = name + " ";
+          const change = document.createElement("span");
+          change.textContent = changeTime(from, to);
+          list.append(title, change);
+        }
+        note.append(list);
+      }
+      note.append(text);
       info.append(note);
       const button = document.createElement("button");
       button.className = "secondary";
@@ -2000,15 +2020,18 @@ window.localRender = (root, result, input, selected) => {
           changeTime(result.routes.fastest.end, alternate.end),
       );
     } else if (stoneTable && id !== "fastest") {
+      const gain = stoneTable.balanceGain?.[id];
+      const difference = gain
+        ? "同按 " + clock(stoneTable.at) + " 结算，切换后" +
+          ((stone ? gain : -gain) > 0 ? "多 " : "少 ") +
+          Math.abs(gain).toLocaleString("zh-CN") + " 资源。"
+        : "";
       routeSwitch(
         "data-local-alt",
         "useAlternate",
-        stone ? "恢复智能军屯" : "对比双石军屯",
-        stone
-          ? "三条路线都按每天军屯两次石料计算。恢复后按 " +
-            clock(result.comparisonAt) + " 结算。"
-          : "每天军屯两次石料，最速路线优先过第14章。三条路线按 " +
-            clock(stoneTable.at) + " 结算。",
+        stone ? "切换智能军屯" : "切换双石军屯",
+        "切换后最速路线优先第" + (stone ? "15" : "14") + "章，三条路线按 " +
+          clock(stone ? result.comparisonAt : stoneTable.at) + " 结算。" + difference,
         stone ? "双石军屯 · 优先第14章" : "智能军屯 · 优先第15章",
       );
     } else if (id === "fastest" && earlierBarracks) {
@@ -2033,17 +2056,16 @@ window.localRender = (root, result, input, selected) => {
         "data-local-alt",
         "useAlternate",
         useAlternate ? "优先第15章" : "优先第14章",
-        "切换后第14章 " +
-          changeTime(current.chapter14At, other.chapter14At) +
-          "，第15章 " +
-          changeTime(current.chapterAt, other.chapterAt) +
-          "。全部达标 " +
-          changeTime(current.end, other.end) +
-          "。" + (stoneTable
-            ? (stone ? "恢复智能军屯，" : "两天都军屯双石，") +
-              "三条路线改按 " + clock(stone ? result.comparisonAt : stoneTable.at) + " 结算。"
-            : ""),
-        useAlternate ? "当前优先升军营，先过第14章" : "当前优先过第15章",
+        stoneTable
+          ? (stone ? "切换智能军屯，" : "两天都军屯双石，") +
+            "三条路线改按 " + clock(stone ? result.comparisonAt : stoneTable.at) + " 结算。"
+          : "",
+        useAlternate ? "当前优先过第14章" : "当前优先过第15章",
+        [
+          ["第14章", current.chapter14At, other.chapter14At],
+          ["第15章", current.chapterAt, other.chapterAt],
+          ["全部达标", current.end, other.end],
+        ],
       );
     } else if (id === "fastest" && other) {
       const sameEnd = day === 3 && result.routes.fastest.end === alternate.end;
@@ -2262,7 +2284,8 @@ window.localRender = (root, result, input, selected) => {
       panel.append(forecast);
     }
     const more = panel.querySelector("[data-local-more]");
-    if (more) more.onclick = () => refineRoute(root, panel, key, more);
+    if (more) more.onclick = () => refineRoute(root, panel, key, more,
+      earlierBarracks ? (useAlternate ? "14" : "15") : undefined);
     if (day !== 4)
       for (const el of panel.querySelectorAll("[data-economic-route]"))
         el.onclick = (ev) => {
@@ -2277,6 +2300,7 @@ window.localRender = (root, result, input, selected) => {
       ? root.dataset.refiningRoute
       : undefined;
   delete root.dataset.refiningRoute;
+  delete root.dataset.refiningPriority;
   const key =
     resume ??
     selected ??

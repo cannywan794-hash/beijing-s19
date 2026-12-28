@@ -1380,6 +1380,16 @@ body:before,
   font-size: 13px;
   line-height: 1.55;
 }
+.north-priority-times {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 1em;
+  margin: 6px 0;
+}
+.north-priority-times > :nth-child(even) {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 #c13Alternative {
   grid-column: 1 / -1;
   margin-bottom: 12px;
