@@ -1203,6 +1203,7 @@ body:before,
 }
 .north-route-switch strong {
   display: block;
+  white-space: pre-line;
   color: var(--verd);
   margin-bottom: 4px;
   font-size: 15px;

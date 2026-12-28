@@ -209,9 +209,12 @@ window.localRender = (root, result, input, selected) => {
   const comparisonAt = quick?.at ?? result.comparisonAt;
   const improved = (day === 4 || day === 3) && result.investmentAlternatives;
   const useInvestment = Boolean(improved && result.useInvestment);
+  const opening = day === 1 && result.openingAlternatives;
+  const freeOpening = Boolean(opening && result.useFreeOpening);
   const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
     ...result.routes,
+    ...(freeOpening ? opening : {}),
     ...(useAlternate ? { fastest: alternate } : {}),
     ...(useInvestment ? improved : {}),
   };
@@ -395,11 +398,11 @@ window.localRender = (root, result, input, selected) => {
       root.append(panel);
       // The chapter form invalidates the native controls on edits. Keep
       // the local route chooser and refinement button in the same state.
-      if (day === 2 || day === 3) {
+      if (day === 1 || day === 2 || day === 3) {
         const observer = new MutationObserver(() => {
           if (root.dataset.state !== "stale") return;
           for (const button of panel.querySelectorAll(
-            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt]",
+            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle]",
           ))
             button.disabled = true;
         });
@@ -1660,7 +1663,7 @@ window.localRender = (root, result, input, selected) => {
       button.onclick = () => {
         if (root.dataset.state === "stale") return;
         result[flag] = !result[flag];
-        if (day === 3 || day === 2)
+        if (day === 1 || day === 3 || day === 2)
           window.localRender(root, result, input, key);
         else panel.querySelector('[data-economic-route="' + key + '"]').click();
         const next = panel.querySelector("[" + attr + "]");
@@ -1679,6 +1682,22 @@ window.localRender = (root, result, input, selected) => {
       ui.date(from).split(" ")[0] === ui.date(to).split(" ")[0]
         ? clock(from) + " → " + clock(to)
         : dateLabel(from) + " → " + dateLabel(to);
+    if (opening?.[id]) {
+      const otherPlan = freeOpening ? result.routes[id] : opening[id];
+      const delta = Math.round(otherPlan.comparisonExact - r.comparisonExact);
+      const balance = delta
+        ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
+        : "结余相同";
+      routeSwitch(
+        "data-opening-toggle",
+        "useFreeOpening",
+        freeOpening ? "返回第11章优先" : "查看自由安排",
+        "切换后三条路线一起更新。按" + dateLabel(comparisonAt) +
+          " 结算，所选路线预计" + balance + "。",
+        "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
+          "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At),
+      );
+    }
     if (improved?.[id]) {
       const gain = Math.round(
         (improved[id].comparisonExact ?? improved[id].comparisonValue) -
