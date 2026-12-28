@@ -57,12 +57,14 @@ window.northPlan.run = (toolId, { body, signal }, receive, reject) => {
     clearTimeout(timer);
     // The retry URL also avoids a previously failed module cache entry.
     if (!window.northInlinePlan) {
-      if (document.documentElement.hasAttribute("data-embedded"))
+      const downloadStatus = (text) =>
         send({
           type: "progress",
           progress: { evaluated: 0, iteration: 0, total: 1 },
-          text: "正在下载计算模块，下载完会自动开始规划…",
+          text,
         });
+      if (document.documentElement.hasAttribute("data-embedded"))
+        downloadStatus("正在下载计算模块，下载完会自动开始规划…");
       url.searchParams.set("retry", Date.now() + "-page");
       const unavailable = () =>
         fail("计算模块加载失败，请检查网络后重新规划。");

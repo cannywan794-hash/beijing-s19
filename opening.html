@@ -202,6 +202,7 @@
       if (part === "style") styleReady = true;
       if (part === "app") appReady = true;
       if (styleReady && appReady) {
+        stopTimer("recovery");
         document.body.classList.remove("loading");
         panel.parentNode.removeChild(panel);
         // Refresh only once. Keep the current chapter and any navigation
@@ -227,8 +228,25 @@
     // Inline scripts finish before DOMContentLoaded. Standard downloads
     // started by startPlanner have their own retries and may still arrive.
     var started = false;
+    var recoverForm;
+    // Only the embedded build calls this, after the navigation and the
+    // mount point exist. A truncated CSS or JS block can otherwise leave
+    // this screen waiting forever even when the component files are cached.
+    window.armEmbeddedRecovery = function (css, js, hashes) {
+      if (!embedded || !/^https?:$/.test(location.protocol)) return;
+      recoverForm = function () {
+        if (!panel.parentNode || started || window.northMounted) return;
+        stopTimer("recovery");
+        stopTimer("app");
+        document.documentElement.dataset.slowStream = "1";
+        message.textContent = "正在单独加载开荒表单，请稍候…";
+        window.startPlanner(css, js, hashes);
+      };
+      pending.recovery = setTimeout(recoverForm, 8000);
+    };
     document.addEventListener("DOMContentLoaded", function () {
       if (!panel.parentNode || started) return;
+      if (recoverForm && !window.northMounted) return recoverForm();
       stopTimer("app");
       if (!switchMode()) {
         showReport("页面下载中断");
@@ -238,11 +256,12 @@
     }, { once: true });
     // A reloaded document may still reuse a failed cached response. Keep
     // the normal versioned URLs, changing only the file that needs a retry.
-    window.startPlanner = function (css, js) {
+    window.startPlanner = function (css, js, hashes) {
       started = true;
       function request(style, second) {
         var part = style ? "style" : "app";
         var node = document.createElement(style ? "link" : "script");
+        if (hashes) node.integrity = hashes[part];
         var url = new URL(style ? css : js, document.baseURI);
         if (refresh || second)
           url.searchParams.set("retry", Date.now() + (second ? "-2" : ""));
@@ -291,8 +310,8 @@
         );
         document.head.appendChild(node);
       }
-      request(true, false);
-      request(false, false);
+      if (!styleReady) request(true, false);
+      if (!appReady) request(false, false);
     };
     window.addEventListener(
       "error",
@@ -316,6 +335,6 @@
           );
         }
       } catch {}
-    </script><script>startPlanner("./mobile.css?v=fca7f6de7164", "./assets/browser-plan.js?v=b9cee8cb8406")</script>
+    </script><script>startPlanner("./mobile.css?v=fca7f6de7164", "./assets/browser-plan.js?v=b0587972ab8b")</script>
   <script>function registerOffline(){try{if(!("serviceWorker"in navigator)||!location.pathname.startsWith("/beijing-s19/"))return;navigator.serviceWorker.register("/beijing-s19/offline.js",{scope:"/beijing-s19/",updateViaCache:"none"}).then(async function(e){const t=document.getElementById("offlineStatus");!t||(await navigator.serviceWorker.ready).scope!==e.scope||(t.textContent="\u5F00\u8352\u89C4\u5212\u548C\u67E5\u8868\u5DE5\u5177\u5DF2\u53EF\u79BB\u7EBF\u4F7F\u7528",t.hidden=!1)}).catch(function(){})}catch{}}window.addEventListener("load",function(){try{let n=function(){clearTimeout(e),e=setTimeout(registerOffline,12e3)};var t=n;if(!document.getElementById("welcome")||!/MicroMessenger/i.test(navigator.userAgent)||!navigator.serviceWorker||navigator.serviceWorker.controller)return registerOffline();var e;window.addEventListener("pagehide",function(){clearTimeout(e)}),window.addEventListener("pageshow",function(r){r.persisted&&n()}),n()}catch{}},{once:!0});
 </script></body></html>
