@@ -79,7 +79,9 @@ window.northArmyOutdated = (result, input) => {
       input?.start < input?.day4 &&
       input?.milFarm3 > 0 &&
       ((result.militaryRevision ?? 0) < 2 ||
-        ((result.militaryRevision ?? 0) < 5 &&
+        (((result.militaryRevision ?? 0) < 5 ||
+          (result.militaryRevision === 5 &&
+            result.alternative?.chapter14At < result.routes?.fastest?.chapter14At)) &&
           !result.partial &&
           input.career === "store" &&
           !input.rankingEnabled &&
@@ -210,7 +212,7 @@ window.northRefineError = (root, error) => {
     : "优化未完成，原方案已保留。" + (error.message || "请重试。");
 };
 const routeControls =
-  "[data-economic-route], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle], .north-mill button, .north-mill input";
+  "[data-economic-route], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -256,7 +258,10 @@ window.localRender = (root, result, input, selected) => {
   // A local tab replaces its own buttons and stops the native click
   // handler. Save only explicit selections, never a restore or preview.
   const saveChoice = () => root.dispatchEvent(new Event("north:choice"));
-  const option = result.alternative ?? (day === 3 && result.earlierResearch);
+  const earlyPair = day === 3 && result.fasterAlignment;
+  const useEarlyPair = earlyPair && result.useFasterAlignment;
+  const option = useEarlyPair ? earlyPair :
+    result.alternative ?? (day === 3 && result.earlierResearch);
   const alternate =
     (day === 4 || day === 3 || day === 2) && option?.timeline && option;
   const useAlternate = alternate && result.useAlternate;
@@ -1145,6 +1150,20 @@ window.localRender = (root, result, input, selected) => {
     if (day === 2) return chapter13(r, key, table);
     if (day === 3 && table) {
       table.alignmentBeforeCutoff = comparisonAt <= limit;
+      // An earlier chapter 14 can mean a later chapter 15. Display both
+      // deltas, including when comparing from the other two tabs.
+      if (earlierBarracks) {
+        for (const [name, row] of Object.entries(table.rows)) {
+          const route = values[name];
+          if (!route?.chapter14At || !route.chapter15At) continue;
+          row.milestones = {
+            第14章: route.chapter14At,
+            第15章: route.chapter15At,
+          };
+          row.chapterLabel = "第14章 " + ui.date(route.chapter14At) +
+            "，第15章 " + ui.date(route.chapter15At);
+        }
+      }
       const aligned = routes.fastest.comparisonLevels;
       if (aligned)
         table.goalLabel +=
@@ -1530,6 +1549,18 @@ window.localRender = (root, result, input, selected) => {
         })
       : common(r, key);
     const hero = panel.querySelector(".result-hero");
+    if (earlierBarracks) {
+      for (const label of panel.querySelectorAll("[data-route-summary] > span:first-child strong")) {
+        const chapters = label.textContent.split("；");
+        if (chapters.length !== 2) continue;
+        label.classList.add("north-chapter-times");
+        label.replaceChildren(...chapters.map((text) => {
+          const line = document.createElement("span");
+          line.textContent = text;
+          return line;
+        }));
+      }
+    }
     if (r.ranking && armyOption) rankingArmy(hero, r);
     const picker = hero?.querySelector(".route-actions");
     if (picker) {
@@ -1868,6 +1899,22 @@ window.localRender = (root, result, input, selected) => {
       );
     } else if (id === "fastest" && earlierBarracks) {
       const current = routes.fastest;
+      if (useAlternate && earlyPair) {
+        const reference = result.alternative;
+        const target = useEarlyPair ? reference : earlyPair;
+        const gain = Math.round(earlyPair.comparisonExact - reference.comparisonExact);
+        const minutes = Math.round((reference.end - earlyPair.end) / 60000);
+        routeSwitch(
+          "data-alignment-toggle",
+          "useFasterAlignment",
+          useEarlyPair ? "恢复原顺序" : "提前达标",
+          "两章时间和军屯不变。调整补建筑顺序" +
+            (useEarlyPair ? "后已提前 " : "可提前 ") + minutes + " 分钟达标，" +
+            "按 " + clock(comparisonAt) + " 结算" +
+            (gain ? "多 " + gain.toLocaleString("zh-CN") + " 资源。" : "结余相同。"),
+          "全部达标　" + changeTime(current.end, target.end),
+        );
+      }
       routeSwitch(
         "data-local-alt",
         "useAlternate",

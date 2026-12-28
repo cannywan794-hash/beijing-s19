@@ -1347,6 +1347,22 @@ body:before,
   white-space: nowrap;
 }
 
+.north-chapter-times {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+  .north-chapter-times {
+    flex-direction: column;
+  }
+  :root .tool-content .result-hero .economy-summary > span:first-child {
+    min-width: 0;
+  }
+}
+
 .result-hero .north-route-switch {
   padding: 12px 0;
   font-variant-numeric: tabular-nums;
