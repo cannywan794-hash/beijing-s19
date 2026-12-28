@@ -74,6 +74,10 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
+  if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
+      ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
+      input.start < input.morning && input.levels?.palace < 7)
+    return (result.militaryRevision ?? 0) < 4;
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
@@ -2551,6 +2555,38 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           }
         }
         tip.before(hint);
+      } else if (day === 1 && manual?.alternatives?.[0]?.plan) {
+        const pick = tip.querySelector(".manual-pick");
+        if (pick) pick.textContent = "军屯试算 · 查看步骤";
+        hint.textContent = "只调整军屯，按当前升级顺序试算。原设置已保留，重新规划可能换用其他顺序。";
+        tip.append(hint);
+        for (const { military2, plan } of manual.alternatives) {
+          if (!plan?.visits?.length || !military2) continue;
+          const name = military2.map((n, i) => n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、");
+          const details = document.createElement("details");
+          details.className = "north-army-steps";
+          const title = document.createElement("summary");
+          title.textContent = name + "　" + dateLabel(plan.end) + " 达标";
+          details.append(title);
+          const list = document.createElement("div");
+          list.className = "north-army-visits";
+          for (const visit of plan.visits) {
+            const label = document.createElement("b");
+            label.textContent = dateLabel(visit.at);
+            const items = document.createElement("ol");
+            for (const step of visit.steps) {
+              const item = document.createElement("li");
+              item.textContent = step;
+              items.append(item);
+            }
+            list.append(label, items);
+          }
+          const balance = document.createElement("p");
+          balance.textContent = dateLabel(manual.until) + " 结算库存（万）　木 " +
+            fmt(plan.stock[0]) + "　铁 " + fmt(plan.stock[1]) + "　石 " + fmt(plan.stock[2]);
+          details.append(list, balance);
+          tip.append(details);
+        }
       } else tip.append(hint);
     }
     function routeSwitch(attr, flag, label, text, heading, times) {
@@ -2659,7 +2695,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        freeOpening
+        common?.mixed
+          ? freeOpening ? "返回铁匠铺优先"
+            : common.mixed === "quarry" ? "对比先升石工所" : "对比自由安排"
+          : freeOpening
           ? (result.barracksReview ? "返回参考顺序" : common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
           : optional && otherPlan.chapter12At < r.chapter12At
             ? "查看更早方案" : "查看自由安排",

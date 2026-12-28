@@ -1516,6 +1516,70 @@ body:before,
   }
 }
 
+.manual-tip .north-army-steps {
+  margin: 0 12px;
+  scroll-margin-top: 52px;
+  border-top: 1px solid var(--line, #d6c6a8);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.north-army-steps > summary {
+  display: block;
+  padding: 11px 0;
+  color: var(--verd);
+  cursor: pointer;
+  font-weight: 650;
+}
+.north-army-steps > summary::-webkit-details-marker {
+  display: none;
+}
+.north-army-steps > summary::after {
+  content: "＋";
+  float: right;
+}
+.north-army-steps[open] > summary::after {
+  content: "−";
+}
+.north-army-visits {
+  margin: 0 0 10px 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line, #d6c6a8);
+}
+.north-army-visits ol {
+  margin: 0;
+  padding: 0 0 10px 2em;
+  list-style: decimal;
+}
+.north-army-visits li {
+  padding: 2px 0;
+}
+.north-army-visits li::marker {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.north-army-visits b::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: .52em;
+  width: 7px;
+  height: 7px;
+  background: var(--verd);
+  border-radius: 50%;
+}
+.north-army-visits b {
+  position: relative;
+  display: block;
+  font-variant-numeric: tabular-nums;
+  color: var(--verd);
+}
+.north-army-steps p {
+  margin: 0 0 12px;
+  padding: 8px;
+  background: var(--sunken);
+  border-radius: 6px;
+}
 .result-hero .north-route-switch {
   padding: 12px 0;
   font-variant-numeric: tabular-nums;
