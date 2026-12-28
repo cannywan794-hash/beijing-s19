@@ -2156,7 +2156,33 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           (unused.自选资源
             ? " 未分配赛季资源 " + fmt(unused.自选资源) + " 万。"
             : "");
-        detail.append(score, balance, scope, timeline);
+        detail.append(score);
+        const split = r.ranking.breakdown;
+        if (split?.items?.length) {
+          const breakdown = document.createElement("details");
+          breakdown.className = "north-rank-split";
+          const summary = document.createElement("summary");
+          summary.textContent = "科技 +" + split.technology + " · 建筑 +" + split.construction;
+          breakdown.append(summary);
+          for (const tech of [true, false]) {
+            const items = split.items.filter((item) => item.tech === tech);
+            if (!items.length) continue;
+            const list = document.createElement("dl");
+            list.setAttribute("aria-label", tech ? "科技繁荣" : "建筑繁荣");
+            for (const item of items) {
+              const name = document.createElement("dt");
+              name.textContent = item.name;
+              const levels = document.createElement("dd");
+              levels.textContent = item.from + " → " + item.to + " 级";
+              const points = document.createElement("dd");
+              points.textContent = "+" + item.gain;
+              list.append(name, levels, points);
+            }
+            breakdown.append(list);
+          }
+          detail.append(breakdown);
+        }
+        detail.append(balance, scope, timeline);
         hero.replaceChildren(title, picker, detail);
         card.remove();
       }

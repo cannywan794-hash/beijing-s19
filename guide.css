@@ -1,5 +1,6 @@
 .north-rank-result {
   display: grid;
+  margin-bottom: 12px;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
@@ -24,8 +25,37 @@
   margin-top: 3px;
 }
 .north-rank-result summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding-block: 10px;
   min-height: 44px;
+}
+.north-rank-split {
+  color: var(--verd);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.north-rank-split summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.north-rank-split dl {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--hair-strong);
+  color: var(--ink-2);
+}
+.north-rank-split dd {
+  margin: 0;
+  text-align: right;
+}
+.north-rank-split dd + dd {
+  color: var(--verd);
+  font-weight: 600;
 }
 .north-rank-balance {
   display: grid;
@@ -128,6 +158,7 @@
   color: var(--verd);
   font-weight: 650;
 }
+.north-rank-result summary::after,
 #levelResult .north-land-times summary::after {
   content: "";
   width: 7px;
@@ -137,6 +168,7 @@
   transform: rotate(45deg);
   margin: 0 5px 4px;
 }
+.north-rank-result details[open] > summary::after,
 #levelResult .north-land-times[open] summary::after {
   transform: rotate(225deg);
   margin: 4px 5px 0;
