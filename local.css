@@ -158,6 +158,40 @@
 .local-ledger {
   overflow-x: auto;
 }
+.local-ledger .north-verified {
+  color: var(--verd);
+  font-weight: 600;
+  font-size: 13px;
+}
+.local-ledger .north-production {
+  border-color: var(--verd);
+}
+.local-ledger .offline-warn {
+  color: var(--cinnabar, #ad4334);
+}
+.local-ledger summary {
+  position: relative;
+  list-style: none;
+  padding-right: 28px;
+}
+.local-ledger summary::-webkit-details-marker {
+  display: none;
+}
+.local-ledger summary::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--verd);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+.local-ledger[open] > summary::after,
+.local-ledger details[open] > summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
 .local-native .alloc-grid {
   display: grid;
   gap: 12px;

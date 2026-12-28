@@ -1484,26 +1484,49 @@ window.localRender = (root, result, input, selected) => {
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div><div class="alloc-grid">${allocation(r)}</div>${day === 3 ? careerReceipts(r) : ""}</article>
       <article class="card"><div class="card-head"><h2>完整时间轴</h2></div>${landNotice}<div class="timeline">${ui.timeline(points, reference, day + 1, true)}</div></article>`;
   }
-  function ledgerSteps(timeline) {
+  function ledgerSteps(route) {
+    const { timeline, economy, start, ledgerVerified } = route;
     const clusters = [];
     for (const item of timeline) {
       if (clusters.at(-1)?.t !== item.t)
         clusters.push({ t: item.t, items: [] });
       clusters.at(-1).items.push(item);
     }
+    let previous = { t: start, stock: economy.initial.stock, rate: economy.initial.production };
+    // A comparison can end later than the last upgrade. Never treat
+    // production in this interval as available at the earlier visit.
+    if (ledgerVerified && economy.asOf > (clusters.at(-1)?.t ?? start))
+      clusters.push({ t: economy.asOf, items: [] });
     return clusters
       .map(({ t, items }) => {
         const brief = items
           .filter((x) => x.kind === "chapter" || x.kind === "cost")
           .map((x) => x.title);
         const list = brief.length ? brief : items.map((x) => x.title);
+        const first = items[0];
+        let growth = "", overflow = false;
+        if (ledgerVerified && t > previous.t) {
+          const minutes = (t - previous.t) / (day === 4 ? 1 : 60000);
+          const produced = previous.rate.map(n => n * minutes / 60);
+          const available = first ? first.stock.map((n, i) =>
+            n + (first.kind === "cost" ? 1 : -1) * first.amount[i]) : economy.stock;
+          const kept = available.map((n, i) => Math.max(0, n - previous.stock[i]));
+          const lost = produced.map((n, i) => Math.max(0, n - kept[i]));
+          overflow = lost.some(n => n > 0.01);
+          growth = '<div class="offline-step north-production"><b>自然生产 · ' +
+            Number(minutes.toFixed(2)) + ' 分钟</b><small>入库 ' + vec(kept) + ' 万</small>' +
+            (overflow ? '<small class="offline-warn">仓库溢出 ' + vec(lost) + ' 万</small>' : '') +
+            '<small>' + (first ? "操作前库存 " : "期末库存 ") + vec(available) + " 万</small></div>";
+        }
+        previous = items.at(-1);
         return (
           "<details><summary><time>" +
           time(t) +
           "</time><span>" +
-          esc(list.slice(0, 2).join("、")) +
+          (overflow ? '<b class="offline-warn">有溢出 · </b>' : '') +
+          (items.length ? esc(list.slice(0, 2).join("、")) : "结算至期末") +
           (list.length > 2 ? " 等 " + list.length + " 项" : "") +
-          "</span></summary>" +
+          "</span></summary>" + growth +
           items
             .map(
               (x) =>
@@ -2251,8 +2274,11 @@ window.localRender = (root, result, input, selected) => {
     book.className = "card offline-panel local-ledger";
     book.innerHTML =
       "<summary>逐笔资源账本</summary><small>单位 万 · 截至 " +
-      time(day === 3 && !r.ranking ? comparisonAt : r.end) +
+      time(e.asOf ?? (day === 3 && !r.ranking ? comparisonAt : r.end)) +
       "</small>" +
+      (r.ledgerVerified ? '<p class="north-verified">' +
+        (r === base ? "已逐笔核对库存、产量和补给" : "原账本已核对，磨坊按调整时间显示") +
+        "</p>" : "") +
       rows([
         ["期初库存", e.initial.stock],
         ["生产", e.production],
@@ -2264,7 +2290,7 @@ window.localRender = (root, result, input, selected) => {
         ["最终时产", e.finalProduction],
       ]) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
-      ledgerSteps(r.timeline);
+      ledgerSteps(r);
     if (!r.completeReview) panel.append(book);
     if (adjustable) millControls(base, r, key);
     const fallback = !preview && !quick && result.contingencyRoute;
@@ -2280,7 +2306,7 @@ window.localRender = (root, result, input, selected) => {
         time(fallback.chapterAt) +
         " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
         "<small>木、铁、石结余，单位万</small>" +
-        ledgerSteps(fallback.timeline);
+        ledgerSteps(fallback);
       panel.append(forecast);
     }
     const more = panel.querySelector("[data-local-more]");
