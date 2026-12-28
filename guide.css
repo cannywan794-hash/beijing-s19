@@ -1632,6 +1632,12 @@ body:before,
   outline: 2px solid var(--verd);
   outline-offset: 1px;
 }
+#workspaceShell .north-gain-pair input[data-arrival]:enabled:invalid,
+#workspaceShell .north-gain-time input:enabled:invalid {
+  border-color: #a33c2a;
+  outline-color: #a33c2a;
+  background-color: #fff4de;
+}
 #workspaceShell .north-gain-pair label:nth-child(5):last-child {
   grid-column: 1 / -1;
 }

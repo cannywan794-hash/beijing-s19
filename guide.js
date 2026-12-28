@@ -1276,6 +1276,28 @@
       }
       return true;
     }
+    function checkArrivalTimes(scope) {
+      for (const field of scope.querySelectorAll("[data-arrival]")) {
+        if (field.disabled) continue;
+        const siege = field.dataset.arrival === "siege";
+        if (siege && !field.closest(".north-gain").querySelector("input[type=checkbox]").checked)
+          continue;
+        if ((!siege && !field.value) || northClockPattern.test(field.value)) continue;
+        reveal(field);
+        field.setCustomValidity("请填写有效的到账时分，例如 0930 或 09:30。");
+        field.reportValidity();
+        field.setCustomValidity("");
+        return false;
+      }
+      return true;
+    }
+    // Anonymous rows are inside collapsible panels and have no ID for
+    // the native error summary. Reveal them before the planner reads them.
+    submit.addEventListener("click", (event) => {
+      if (checkArrivalTimes(stack)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, signal });
     const run = () => {
       if (!submit.disabled && checkResources()) submit.click();
     };
@@ -1286,6 +1308,7 @@
         i = labels.indexOf(current);
       if (current === "规划结果" || i === labels.length - 1) return run();
       if (i === 0 && !checkResources()) return;
+      if (!checkArrivalTimes(cards[i])) return;
       const issue = timeIssue && timeIssue(cards[i]);
       if (issue) {
         reveal(issue.field);
@@ -1433,7 +1456,7 @@ function northArrival(reset, current, value) {
   const minute = (northMinute(value) + 1020) % 1440;
   return reset + (minute - (current ? 1440 : 0)) * 60000;
 }
-window.northReceipts = (root, day) => {
+window.northReceipts = (root, day, attachClocks) => {
   const first = day === 1, daily = day === 4;
   const byId = (id) => root.querySelector("#" + id);
   const groups = [];
@@ -1455,12 +1478,18 @@ window.northReceipts = (root, day) => {
       body.append(content);
       body = content;
     }
-    const status = byId(current ? "seasonalCurrentStatus" : "seasonalNextStatus");
+    let status = byId(current ? "seasonalCurrentStatus" : "seasonalNextStatus");
+    if (!status && first) {
+      status = document.createElement("span");
+      status.className = "summary-meta";
+      body.closest("details").querySelector("summary").append(status);
+    }
     const clock = document.createElement("label");
     clock.className = "north-gain-time";
     clock.innerHTML = (daily ? "每日到账" : "到账时间") +
       '<input type="time" value="07:00" id="' + clockId + '">';
     const time = clock.querySelector("input");
+    time.dataset.arrival = "season";
     const field = document.createElement("input");
     field.type = "hidden";
     field.id = clockId + "Rows";
@@ -1497,24 +1526,35 @@ window.northReceipts = (root, day) => {
       const el = document.createElement("div");
       el.className = "north-gain";
       el.innerHTML = '<div class="north-gain-bar"><strong></strong><button type="button" aria-label="删除这笔资源">删除</button></div>' +
-        '<div class="north-gain-pair"><label>到账时间<input type="time"></label>' +
+        '<div class="north-gain-pair"><label>到账时间<input type="time" data-arrival="season"></label>' +
         ["可分配资源", "固定木材", "固定铁矿", "固定石料"].map((name) =>
           "<label>" + name + '（万）<input type="number" min="0" inputmode="decimal" step="0.0001"></label>'
         ).join("") + '</div><p class="north-gain-note"></p>';
+      // Bind before restoring drafts. A native time input drops partial
+      // values, which would silently move a pending receipt to 07:00.
+      attachClocks(el);
       el.querySelectorAll("input").forEach((n, i) => (n.value = data[i] ?? ""));
       el.querySelector("button").onclick = () => {
         el.remove();
         save(true);
       };
       rows.append(el);
+      return el.querySelector("[data-arrival]");
     }
     more.onclick = () => {
-      add(["07:00"]);
+      const added = add(["07:00"]);
       save(true);
+      added.focus();
+      added.select();
     };
+    body.addEventListener("focusout", ({ target }) => {
+      if (target.dataset.arrival !== "season" || target.value || target.disabled) return;
+      target.value = "07:00";
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     for (const event of ["input", "change"]) {
       rows.addEventListener(event, () => save());
-      time.addEventListener(event, refresh);
+      for (const input of [time, flex, ...fixed]) input.addEventListener(event, refresh);
     }
     function refresh() {
       if (saved !== field.value) {
@@ -1529,7 +1569,8 @@ window.northReceipts = (root, day) => {
       }
       const ended = current && start >= reset;
       more.disabled = ended;
-      let past = false;
+      let past = false, malformed = false;
+      const filled = [];
       function update(input, credit, amounts, text) {
         const atReset = !input.value || input.value === "07:00";
         const remaining = !daily && !current && start >= reset && atReset;
@@ -1537,9 +1578,15 @@ window.northReceipts = (root, day) => {
           northArrival(reset, current, input.value) < start;
         input.disabled = credit.disabled = ended;
         for (const el of amounts) el.disabled = ended || remaining;
-        if (expired) past = true;
-        text.classList.toggle("north-expired", expired);
+        const invalid = !ended && !atReset && !northClockPattern.test(input.value);
+        if (invalid) malformed = true;
+        if ([credit, ...amounts].some(el => !el.disabled && Number(el.value) > 0)) {
+          filled.push(input.value || "07:00");
+          if (expired) past = true;
+        }
+        text.classList.toggle("north-expired", expired || invalid);
         text.textContent = ended ? "当天已结束，本笔不计入。"
+          : invalid ? "请填写有效的到账时分，例如 0930 或 09:30。"
           : expired ? "已过到账时间，本笔不计入。未分配的余额请填在 07:00 的可分配资源里。"
           : remaining ? "固定收入已算入当前库存，只填还未兑换的余额。" : "";
         text.hidden = !text.textContent;
@@ -1551,9 +1598,9 @@ window.northReceipts = (root, day) => {
         update(input, credit, amounts, el.querySelector("p"));
       });
       if (status) status.textContent = ended ? "已结束"
+        : malformed ? "请核对时间"
         : past ? "已过时间的收入不重复计入"
-        : rows.children.length ? rows.children.length + 1 + " 笔"
-        : [flex, ...fixed].some((el) => !el.disabled && Number(el.value)) ? "已填写" : "";
+        : filled.length > 1 ? filled.length + " 笔" : filled[0] || "";
     }
     function read(output, events, input) {
       refresh();
@@ -1705,7 +1752,7 @@ window.northDailyPreview = (byId, start, reset, events, time, boxes) => {
   forecast.replaceChildren(list);
 };
 
-window.northGains = (season) => {
+window.northGains = (season, attachClocks) => {
   const root = document.createElement("div");
   root.innerHTML = `<input type="hidden" id="c13Gains" value="{}">
     <p class="north-gain-note">按全部接管并开箱的时间计算。每天 07:00 换日，凌晨开箱选前一天。已计入库存或产量的城池不用再填。</p>
@@ -1714,7 +1761,7 @@ window.northGains = (season) => {
   const cities = root.querySelector("[data-cities]");
   const add = root.querySelector("[data-add-city]");
   const note = season.querySelector("#seasonalResourcesNote");
-  const clock = window.northReceipts(season, 2);
+  const clock = window.northReceipts(season, 2, attachClocks);
   const levels = {
     4: [5000, 200],
     6: [7000, 300],
@@ -1729,7 +1776,7 @@ window.northGains = (season) => {
     const sieges = Array.from(cities.children, (el) => ({
       enabled: el.querySelector("input").checked,
       day: el.querySelector("[data-day]").value,
-      time: el.querySelector('[type="time"]').value,
+      time: el.querySelector("[data-arrival]").value,
       levels: [
         Number(el.querySelector("select").value),
         ...Array.from(el.querySelectorAll("[data-level]"), (b) =>
@@ -1759,7 +1806,7 @@ window.northGains = (season) => {
         <label>一起接管<select aria-label="添加接管城池"><option value="">＋ 接管城池</option>${options}</select></label>
       </div><div class="north-taken"></div>
       <div class="north-gain-pair"><label>预计到账<select data-day><option value="2">第二天</option><option value="3">第三天</option></select></label>
-      <label>开箱时间<input type="time" aria-label="攻城预计到账时间"></label></div>
+      <label>开箱时间<input type="time" data-arrival="siege" aria-label="攻城预计到账时间"></label></div>
       <p class="north-gain-note" aria-live="polite"></p>`;
     const [main, take, day] = el.querySelectorAll("select");
     const enabled = el.querySelector("input");
@@ -1769,9 +1816,17 @@ window.northGains = (season) => {
     main.value = first;
     enabled.checked = item.enabled;
     day.value = item.day;
-    el.querySelector('[type="time"]').value = item.time;
+    attachClocks(el);
+    const when = el.querySelector("[data-arrival]");
+    when.value = item.time ?? "";
+    when.addEventListener("input", update);
     function update() {
-      const at = el.querySelector('[type="time"]').value;
+      const at = when.value;
+      if (enabled.checked && !northClockPattern.test(at)) {
+        receipt.classList.add("north-expired");
+        receipt.textContent = "请填写有效的开箱时分，例如 2210 或 22:10。";
+        return;
+      }
       const expired =
         enabled.checked && at && arrival(resetAt, day.value, at) < startAt;
       receipt.classList.toggle("north-expired", !!expired);
