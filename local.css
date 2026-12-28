@@ -171,6 +171,35 @@
 .offline-refine [data-local-more] {
   min-height: 44px;
 }
+.offline-refine .north-extend-daily {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d6c6a8);
+  border-radius: 8px;
+  background: var(--sunken, #f7f6f1);
+  color: var(--verd);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.north-extend-daily input[type="checkbox"] {
+  flex: 0 0 20px;
+  margin: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--verd);
+}
+.north-extend-daily small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.55;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
 .offline-refine > small + small:not([data-refine-status]) {
   grid-column: 1 / -1;
   color: var(--verd);

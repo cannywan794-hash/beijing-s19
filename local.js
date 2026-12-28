@@ -624,8 +624,9 @@ window.northRefineError = (root, error) => {
 // Keep both full ledgers in this tab, but serialize only the displayed one.
 const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
+const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], .north-mill button, .north-mill input";
+  "[data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -664,10 +665,12 @@ function refineRoute(root, panel, key, more, priority, result, input) {
   observer.observe(submit, { attributeFilter: ["disabled"] });
   observer.observe(root, { attributeFilter: ["data-state"] });
   window.localRefining = true;
+  window.localExtendedDaily = extendedDaily.has(result);
   try {
     submit.click();
   } finally {
     window.localRefining = false;
+    window.localExtendedDaily = false;
     if (!submit.disabled) finish();
   }
 }
@@ -2677,13 +2680,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             const labels = { fastest: "最速过章", yield: "最高收益", rest: "拒绝熬夜" };
             box.append("按入选的升级顺序，分别调整达标前可用的军屯。以下次数不含原组合。");
             const rows = document.createElement("ul");
-            for (const { routes, slots, width, total } of result.dailyCoverage) {
+            for (const { routes, slots, width, total, distant } of result.dailyCoverage) {
               const row = document.createElement("li");
               const label = document.createElement("span");
               label.textContent = routes.map(key => labels[key]).join("、");
               const note = document.createElement("b");
               note.textContent = (width === slots ? slots + " 批全部组合"
-                : slots + " 批，每次调整连续 " + width + " 批") +
+                : slots + " 批，每次调整连续 " + width + " 批" +
+                  (distant ? "，另试任意两批和三批" : "")) +
                 " · " + total.toLocaleString("zh-CN") + " 次";
               row.append(label, note);
               rows.append(row);
@@ -3451,6 +3455,21 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       panel.append(forecast);
     }
     const more = panel.querySelector("[data-local-more]");
+    if (more && fourth && result.canExtendDaily && !r.ranking) {
+      const label = document.createElement("label");
+      label.className = "north-extend-daily";
+      label.innerHTML = '<input type="checkbox" data-extend-daily><span>多试几天的军屯搭配' +
+        '<small>最多 6 批时逐一比较，更长路线加试跨日搭配。耗时较长，可随时停止。</small></span>';
+      const check = label.querySelector("input");
+      check.checked = extendedDaily.has(result);
+      label.onclick = label.oninput = e => e.stopPropagation();
+      label.onchange = e => {
+        e.stopPropagation();
+        if (check.checked) extendedDaily.add(result);
+        else extendedDaily.delete(result);
+      };
+      more.parentNode.prepend(label);
+    }
     if (more) more.onclick = () => refineRoute(root, panel, key, more,
       earlierBarracks ? (useAlternate ? "14" : "15") : undefined, result, input);
     if (day !== 4)
