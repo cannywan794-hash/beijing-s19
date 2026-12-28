@@ -67,7 +67,8 @@ window.northArmyOutdated = (result, input) => {
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
-        (result.militaryRevision < 2 && input?.career === "advisor")) &&
+        (input?.career === "advisor" && (result.militaryRevision < 2 ||
+          (result.militaryRevision < 3 && String(input.militaryMode) !== "1")))) &&
       input?.start < input?.morning &&
       input?.levels?.palace < 7 &&
       input?.career !== "store" &&
@@ -1705,6 +1706,13 @@ window.localRender = (root, result, input, selected) => {
     if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
+      let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
+        "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
+      if (common?.buffered) {
+        heading = r.chapter12At === otherPlan.chapter12At
+          ? "第12章仍在 " + clock(r.chapter12At) + " 通过，晨间升级顺序改变"
+          : "第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
+      }
       const timing = common?.delta && common.at !== comparisonAt
         ? "本组结算到 " + clock(comparisonAt) + "。切换三条路线时，统一按" +
           dateLabel(common.at) + " 比较，"
@@ -1715,13 +1723,20 @@ window.localRender = (root, result, input, selected) => {
       const balance = delta
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
         : "结余相同";
+      const message = common?.buffered
+        ? (id === "fastest"
+            ? "自由安排最快 " + clock(opening.fastest.chapter12At) +
+              " 过章，07:00 升级时有资源结余不足一分钟产量。"
+            : "选择「最速过章」和「自由安排」可在 " +
+              clock(opening.fastest.chapter12At) + " 过第12章。") +
+          "切换后，本路线到 " + dateLabel(comparisonAt) + " " + balance + "。"
+        : timing + "所选路线预计" + balance + "。";
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        freeOpening ? "返回第11章优先" : "查看自由安排",
-        timing + "所选路线预计" + balance + "。",
-        "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
-          "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At),
+        freeOpening ? (common?.buffered ? "返回稳妥安排" : "返回第11章优先") : "查看自由安排",
+        message,
+        heading,
       );
     }
     if (improved?.[id]) {
