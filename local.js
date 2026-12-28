@@ -425,6 +425,11 @@ window.northRefineProgress = ({ toolId, progress }) => {
     status.before(meter);
   }
   const bar = meter.querySelector("progress");
+  if (progress.phase === "daily") {
+    meter.querySelector("span").textContent = "比较跨日军屯";
+    bar.setAttribute("aria-label", "跨日军屯比较进度");
+    status.textContent = "正在按每天剩余次数调整军屯，当前仍显示原方案。";
+  }
   bar.max = total;
   bar.value = iteration;
   meter.querySelector("b").textContent = iteration + " / " + total;
@@ -1925,6 +1930,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         grid.append(label);
         for (const value of [left, right]) {
           const field = document.createElement("span");
+          if (title === "结余资源") field.className = "north-balance";
           field.textContent = value;
           grid.append(field);
         }
@@ -1946,11 +1952,31 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           if (n === 11 && input.reviewLandCount >= 4) continue;
           pair("第" + n + "章", a.marks?.[n], b.marks?.[n]);
         }
+        if (day === 4) {
+          const draws = (input.events ?? []).filter(e =>
+            e.key === "military" && e.count && e.t >= input.start &&
+            ["auto", "exclude"].includes(e.mode) && e.t <= Math.max(a.end, b.end)
+          ).sort((x, y) => x.t - y.t);
+          for (const draw of draws) {
+            const split = route => {
+              // An amount after completion belongs to the settlement only.
+              if (draw.t > route.end) return "已达标";
+              const counts = route.choice?.byEvent?.[draw.id ?? String(draw.t)];
+              return counts?.map((n, i) => n ? "木铁石"[i] + n : "").join("");
+            };
+            const old = split(a), next = split(b);
+            if (old && next && old !== next) line("军屯", old, next, time(draw.t));
+          }
+        }
         if (!result.partial && !counterpart.partial) {
-          pair("全部达标", a.end, b.end);
+          if (day !== 4 || a.end !== a.marks?.[17] || b.end !== b.marks?.[17])
+            pair("全部达标", a.end, b.end);
           const minutes = Math.round((b.end - a.end) / (day === 4 ? 1 : 60000));
+          const delta = Math.abs(minutes);
+          const duration = (delta >= 60 ? Math.floor(delta / 60) + " 小时" : "") +
+            (delta % 60 ? (delta >= 60 ? " " : "") + delta % 60 + " 分钟" : "");
           note.textContent = minutes
-            ? "优化后" + (minutes < 0 ? "提前 " : "晚 ") + Math.abs(minutes) + " 分钟达标。"
+            ? "优化后" + (minutes < 0 ? "提前 " : "晚 ") + duration + "达标。"
             : "两套方案达标时间相同。";
         }
         if (comparisonAt === previous.comparisonAt) {
@@ -2112,7 +2138,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
                   e.count &&
                   e.t >= input.start &&
                   e.t <= comparisonAt &&
-                  (r.choice?.byEvent?.[e.id] ||
+                  (r.choice?.byEvent?.[e.id ?? String(e.t)] ||
                     (e.amount &&
                       e.unit &&
                       !["auto", "exclude"].includes(e.mode))),
@@ -2138,7 +2164,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             label.textContent =
               (settlement ? "仅结算" : "军屯") + " · " + time(event.t);
             const counts =
-              r.choice?.byEvent?.[event.id] ??
+              r.choice?.byEvent?.[event.id ?? String(event.t)] ??
               event.amount.map((n) => n / event.unit);
             counts.forEach((n, i) => {
               if (!n) return;
@@ -2567,7 +2593,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         Number(candidates) +
         " 个候选方案 · 本地估算，未证明最优</small>" +
         (counterpart || result.refined
-          ? "<small>" + (result.refined ? "已完成扩展搜索" : "初次规划") + "</small>"
+          ? "<small>" + (result.refined ? "已完成扩展搜索" : "初次规划") +
+            (result.dailyChecks && !r.ranking ? " · 跨日军屯试算 " + Number(result.dailyChecks) + " 次" : "") + "</small>"
           : '<button type="button" class="secondary" data-local-more>继续优化</button><small role="status" data-refine-status></small>') +
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking
@@ -2904,10 +2931,10 @@ function dayFourView(result, input) {
   }
   const armyAdvice = (input.events ?? [])
     .filter(
-      (e) => e.key === "military" && e.t <= r?.end && r.choice?.byEvent?.[e.id],
+      (e) => e.key === "military" && e.t <= r?.end && r.choice?.byEvent?.[e.id ?? String(e.t)],
     )
     .map((e) => {
-      const plan = r.choice.byEvent[e.id];
+      const plan = r.choice.byEvent[e.id ?? String(e.t)];
       const combo = plan
         .map((n, i) => n && ["木材", "铁矿", "石料"][i] + n + "次")
         .filter(Boolean)

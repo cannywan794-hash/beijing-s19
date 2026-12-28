@@ -132,6 +132,10 @@
 .offline-refine [data-local-more] {
   min-height: 44px;
 }
+.offline-refine > small + small:not([data-refine-status]) {
+  grid-column: 1 / -1;
+  color: var(--verd);
+}
 .north-search-meter {
   grid-column: 1 / -1;
   display: flex;
@@ -177,6 +181,7 @@
 .north-search-values {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
   text-align: right;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -211,6 +216,25 @@
 }
 .north-search-compare button {
   min-height: 44px;
+}
+@media (max-width: 480px) {
+  .north-search-compare {
+    padding-inline: 8px;
+  }
+  .north-search-values {
+    grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr));
+  }
+  .north-search-values span {
+    align-content: center;
+  }
+  .north-search-values span small {
+    display: block;
+    margin-left: 0;
+    white-space: normal;
+  }
+  .north-search-values .north-balance {
+    font-size: 12px;
+  }
 }
 [data-state="stale"] .north-search-compare {
   display: none;
