@@ -110,6 +110,16 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
+  if (result.day === 1 && !result.supplyRevision && input?.start < input?.morning &&
+      input.levels?.palace < 7) {
+    const hours = (input.morning - input.start) / 3600000;
+    const projected = input.stock?.map((n, i) => n + hours * input.production?.[i]);
+    if ((input.boxes?.[1] && (input.boxes[0] || input.bandits)) ||
+        (projected && input.career === "store" && input.militaryCount === 2 &&
+          ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
+          !input.openingOrders && input.outerMode !== "manual" &&
+          Math.abs(projected[0] - projected[1]) >= 120000)) return true;
+  }
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
       input.start < input.morning && input.levels?.palace < 7)
@@ -987,25 +997,26 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     if (!cost) return "";
     const { stock, production } = r.economy.initial;
     const gaps = cost.map((n, i) => Math.max(n - stock[i], 0));
-    const hours = gaps.map((v, i) => (v ? v / production[i] : 0));
-    const [slow, next] = [...hours].sort((a, b) => b - a);
-    // Two equally limiting resources have no positive one-resource boost.
-    const balanced = slow === next;
+    // Compare each item with the first one ready. Up to ten minutes
+    // apart counts as synchronized. Avoid dividing by zero when one
+    // item is already available, or another has no hourly production.
+    const minutes = gaps.map((v, i) =>
+      !v ? 0 : production[i] > 0 ? (v * 60) / production[i] : Infinity,
+    );
+    const first = Math.min(...minutes);
+    const target = Math.max(first, 10);
+    const late = minutes.map(m => m > first + 10 + 1e-7);
+    const balanced = !late.some(Boolean);
     const rows = gaps.map((v, i) => {
-      let hint = balanced ? "按3:3:4同步提升" : "";
-      if (!balanced && v && hours[i] === slow) {
-        // In the one-resource case compare against a ten-minute target.
-        const target = next || 1 / 6;
-        const boost = Math.max(0, v / target - production[i]);
-        hint = !Number.isFinite(target)
-          ? "没有可作参照的到齐时间"
-          : boost < 5
-            ? "按3:3:4同步提升"
-            : "优先提升" +
-              (boost / 10000).toLocaleString("zh-CN", {
-                maximumFractionDigits: 3,
-              }) +
-              "万/小时产量";
+      let hint = !Number.isFinite(first) ? "没有可作参照的到齐时间"
+        : balanced ? "按3:3:4同步提升" : "";
+      if (late[i]) {
+        const boost = (v * 60 / target - production[i]) / 10000;
+        const value = boost < 0.0005 ? "不足0.001" :
+          boost.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+        hint = '<span class="palace-caption">优先提升</span>' +
+          '<strong class="palace-boost">' + value + '万/小时</strong>' +
+          '<span class="palace-caption">产量</span>';
       }
       return (
         "<tr><th>" +
@@ -1017,10 +1028,20 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         "</td></tr>"
       );
     });
+    const rounded = Math.ceil(target - 1e-7);
+    const duration = (rounded >= 60 ? Math.floor(rounded / 60) + " 小时" : "") +
+      (rounded % 60 ? rounded % 60 + " 分钟" : "");
+    const note = !gaps.some(Boolean) ? "当前库存已够升七本。"
+      : !Number.isFinite(first) ? "请先补充资源产量。"
+      : balanced ? "三项资源预计相差不超过 10 分钟。"
+      : "按约 " + duration + " 凑齐七本资源估算，未计箱子和后续补给。";
     return (
-      '<div class="goal-block"><h3>七本资源建议</h3><table class="alloc-table palace-advice"><colgroup><col class="resource-name"><col class="stock-gap"><col></colgroup><thead><tr><th>资源</th><th>尚缺库存</th><th>产量建议</th></tr></thead><tbody>' +
+      '<div class="goal-block"><h3>七本资源建议</h3><table class="alloc-table palace-advice"><colgroup><col class="resource-name"><col class="stock-gap"><col></colgroup><thead><tr><th>资源</th><th>尚缺</th><th>建议增产</th></tr></thead><tbody>' +
       rows.join("") +
-      '</tbody></table><p class="hint">按起始库存和自然产量估算，未扣除未开箱和后续补给。</p></div>'
+      '</tbody></table><p class="hint">' + note + '</p>' +
+      (balanced ? "" : '<details class="palace-help"><summary>增产怎么算？</summary>' +
+        '<p>用各项尚缺库存除以当前时产，算出各自还要等多久。比最快一项慢超过 10 分钟的资源，按追平这项所需的额外时产显示。最快一项不足 10 分钟时，按 10 分钟计算。实际升级时间请看时间轴。</p></details>') +
+      '</div>'
     );
   }
   function receiptTitle({ fixed, flexible }) {
@@ -2720,7 +2741,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       const balance = delta
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
         : "结余相同";
-      const message = common?.buffered
+      const workshops = common?.mixed === "workshops";
+      const message = workshops && id !== "fastest"
+        ? "切换后仅「最速过章」的步骤改变，两套方案按 " + dateLabel(common.at) + " 比较。"
+        : common?.buffered
         ? (id === "fastest"
             ? "自由安排最快 " + clock(opening.fastest.chapter12At) +
               " 过章，07:00 升级时有资源结余不足一分钟产量。"
@@ -2731,7 +2755,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        common?.mixed
+        workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
+          : common?.mixed
           ? freeOpening ? "返回铁匠铺优先"
             : common.mixed === "quarry" ? "对比先升石工所" : "对比自由安排"
           : freeOpening

@@ -2062,3 +2062,18 @@ body:before,
 }
 .north-order-result b { color: var(--verd); }
 .north-order-result button.secondary, .north-orders button.secondary { min-height: 44px; }
+
+.palace-advice td:empty::before { content: "—"; opacity: .6; }
+.palace-boost { color: var(--cinnabar); font-variant-numeric: tabular-nums; }
+.goal-block .palace-help { margin: 8px 0 14px; font-size: 14px; color: var(--ink-2); line-height: 1.6; }
+.goal-block .palace-help summary { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px; cursor: pointer; color: var(--verd); }
+.palace-help summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.palace-help[open] summary::after { transform: rotate(225deg); }
+.palace-help p { margin: 0 12px 12px; }
+@media (max-width: 540px) {
+  .palace-advice .palace-caption { display: none; }
+  .palace-boost::before { content: "+"; }
+  .palace-advice :is(th,td) { padding-inline: 3px; }
+  .palace-advice .stock-gap { width: 28%; }
+  .palace-advice .palace-boost { font-size: 13px; }
+}
