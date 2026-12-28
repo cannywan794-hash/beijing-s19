@@ -124,6 +124,25 @@
 .offline-refine button {
   white-space: nowrap;
 }
+.offline-refine:not(.north-route-switch) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.offline-refine [data-local-more] {
+  min-height: 44px;
+}
+.offline-refine [data-refine-status] {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.offline-refine [data-refine-status]:empty {
+  display: none;
+}
+.offline-refine [data-refine-status][data-failed] {
+  color: var(--cinnabar, #ad4334);
+}
 
 .offline-panel.local-ledger {
   display: block;

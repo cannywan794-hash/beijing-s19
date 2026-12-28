@@ -929,6 +929,9 @@
             linkedField(summary.querySelector('a[href^="#"]')) ||
             stack.querySelector("[aria-invalid=true]");
           if (!reveal(field)) summary.scrollIntoView({ block: "center" });
+        } else if (state === "current" && output.querySelector("[data-refine-status][data-failed]")) {
+          // Keep the retry action in view instead of jumping to the heading.
+          waiting = false;
         } else if (state === "current") {
           waiting = false;
           show("规划结果");

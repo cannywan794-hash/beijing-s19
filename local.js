@@ -197,6 +197,60 @@ window.localPanel = (footer) => {
   c.querySelector("button").onclick = openRules;
   return { open: openRules, openRules, decorateTool: () => () => {} };
 };
+// Keep a completed route usable across interruptions only while it still
+// belongs to the current inputs. A real edit always wins over a late reply.
+window.northRefining = (root) =>
+  !!root.dataset.refiningRoute && root.dataset.state !== "stale";
+window.northRefineError = (root, error) => {
+  const status = root.querySelector("[data-refine-status]");
+  if (!status) return;
+  status.dataset.failed = "true";
+  status.textContent = error.code === "network_error"
+    ? "优化中断，原方案已保留。请检查网络后重试。"
+    : "优化未完成，原方案已保留。" + (error.message || "请重试。");
+};
+const routeControls =
+  "[data-economic-route], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle], .north-mill button, .north-mill input";
+function refineRoute(root, panel, key, more) {
+  const submit = document.querySelector("#calculate,#c13Calculate");
+  const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
+  if (!submit || !cancel || submit.disabled || root.dataset.state === "stale") return;
+  const status = panel.querySelector("[data-refine-status]");
+  const controls = [...panel.querySelectorAll(routeControls)].filter(el => !el.disabled);
+  root.dataset.refiningRoute = key;
+  delete status.dataset.failed;
+  status.textContent = "正在优化，当前显示上一次完整方案。";
+  more.textContent = "停止优化";
+  more.onclick = () => cancel.click();
+  controls.forEach(el => el.disabled = true);
+  const observer = new MutationObserver(finish);
+  function finish() {
+    const stale = root.dataset.state === "stale";
+    if (stale && submit.disabled) cancel.click();
+    if (submit.disabled) return;
+    observer.disconnect();
+    delete root.dataset.refiningRoute;
+    // Success replaces the entire panel, including the old controls.
+    if (!root.contains(more)) return;
+    more.textContent = "继续优化";
+    more.onclick = () => refineRoute(root, panel, key, more);
+    if (stale) {
+      status.textContent = "";
+      return;
+    }
+    controls.forEach(el => el.disabled = false);
+    if (!status.dataset.failed) status.textContent = "已停止优化，原方案已保留。";
+  }
+  observer.observe(submit, { attributeFilter: ["disabled"] });
+  observer.observe(root, { attributeFilter: ["data-state"] });
+  window.localRefining = true;
+  try {
+    submit.click();
+  } finally {
+    window.localRefining = false;
+    if (!submit.disabled) finish();
+  }
+}
 window.localRender = (root, result, input, selected) => {
   const { day, candidates, limit } = result;
   // A local tab replaces its own buttons and stops the native click
@@ -410,7 +464,7 @@ window.localRender = (root, result, input, selected) => {
           if (root.dataset.state !== "stale") return;
           panel.querySelector(".north-mill input")?.dispatchEvent(new Event("north:reset"));
           for (const button of panel.querySelectorAll(
-            "[data-economic-route], [data-local-more], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-opening-toggle], .north-mill button, .north-mill input",
+            routeControls + ", [data-local-more]",
           ))
             button.disabled = true;
         });
@@ -1875,7 +1929,7 @@ window.localRender = (root, result, input, selected) => {
         " 个候选方案 · 本地估算，未证明最优</small>" +
         (result.refined
           ? "<small>已完成扩展搜索</small>"
-          : '<button type="button" class="secondary" data-local-more>继续优化</button>') +
+          : '<button type="button" class="secondary" data-local-more>继续优化</button><small role="status" data-refine-status></small>') +
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking
           ? "冲榜只看截止前的新增繁荣。过章时间和资源收益请切换到其他路线查看。"
@@ -2038,21 +2092,7 @@ window.localRender = (root, result, input, selected) => {
       panel.append(forecast);
     }
     const more = panel.querySelector("[data-local-more]");
-    if (more)
-      more.onclick = () => {
-        const submit = document.querySelector(
-          day === 2 ? "#c13Calculate" : "#calculate",
-        );
-        if (!submit || submit.disabled || root.dataset.state === "stale")
-          return;
-        root.dataset.refiningRoute = key;
-        window.localRefining = true;
-        try {
-          submit.click();
-        } finally {
-          window.localRefining = false;
-        }
-      };
+    if (more) more.onclick = () => refineRoute(root, panel, key, more);
     if (day !== 4)
       for (const el of panel.querySelectorAll("[data-economic-route]"))
         el.onclick = (ev) => {
