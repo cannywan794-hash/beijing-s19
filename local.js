@@ -64,6 +64,8 @@ window.northArmyOutdated = (result, input) => {
         input?.career === "advisor" &&
         input.seasonalEvents?.length === 2)
     );
+  if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
+    return !result.reviewRevision;
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
@@ -1657,6 +1659,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             (r.start >= reference || e.t < reference),
         )
         .at(-1);
+      if (day === 1 && r.start >= reference) {
+        // An upgrade at the review minute still needs to be performed.
+        const when = ev && (dayLabel(ev.t) === dayLabel(r.start)
+          ? ui.date(ev.t).split(" ")[1] : dateLabel(ev.t));
+        const next = ev ? when + " 升至" + ev.level + "级" : "无需升级";
+        return `<div class="rec"><span>${label}</span><strong>${Number(levels?.[k] ?? 0)}级</strong><em>${next}</em></div>`;
+      }
       const lv = ev?.level ?? levels?.[k];
       const at = ev ? ui.date(ev.t) : "";
       return `<div class="rec"><span>${label}</span><strong>${Number(lv ?? 0)}级</strong><em>${ev ? (day === 3 ? at.split(" ")[1] : at) + "达成" : "保持当前等级"}</em></div>`;
@@ -2276,6 +2285,30 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
     }
     if (day === 1 && hero && !r.completeReview) {
+      if (input.reviewLandCount === 4) {
+        const spent = [0, 0, 0], plots = [];
+        for (const event of r.timeline) {
+          if (event.pool === "屯田") spent[event.resource] += event.count;
+          if (event.kind !== "yield" || !event.title.startsWith("外城")) continue;
+          const name = "木铁石"[event.production.findIndex(n => n > 0)];
+          if (!name) continue;
+          if (plots.at(-1)?.name === name) plots.at(-1).count++;
+          else plots.push({ name, count: 1 });
+        }
+        const summary = document.createElement("section");
+        summary.className = "north-review-plots";
+        const title = document.createElement("strong");
+        title.textContent = dateLabel(r.end) + " 完成外城开发";
+        const land = document.createElement("span");
+        land.textContent = "新增顺序　" + plots.map(p => p.name + " " + p.count + " 块").join(" → ");
+        const harvest = document.createElement("span");
+        const used = spent.map((n, i) => n ? "木铁石"[i] + n : "").filter(Boolean);
+        const left = r.economy.unused["屯田"] || 0;
+        harvest.textContent = "屯田　" + (used.join("、") || "未使用") +
+          (left ? "，保留 " + left + " 次" : "");
+        summary.append(title, land, harvest);
+        hero.querySelector(".time-cards")?.after(summary);
+      }
       const learning = r.timeline.filter(e => e.kind === "cost" &&
         (e.key === "goose" || e.key === "square"));
       if (learning.length) {
@@ -2468,7 +2501,19 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       ui.date(from).split(" ")[0] === ui.date(to).split(" ")[0]
         ? clock(from) + " → " + clock(to)
         : dateLabel(from) + " → " + dateLabel(to);
-    if (opening?.[id]) {
+    if (opening?.[id] && input.reviewLandCount === 4) {
+      if (id === "rest") {
+        const other = freeOpening ? result.routes.rest : opening.rest;
+        const gain = Math.round(other.comparisonExact - r.comparisonExact);
+        routeSwitch(
+          "data-opening-toggle", "useFreeOpening",
+          freeOpening ? "返回轮换升级" : "查看更早方案",
+          "第 11 章已完成。按" + dateLabel(comparisonAt) + " 结算，切换后" +
+            (gain ? (gain > 0 ? "多 " : "少 ") + Math.abs(gain).toLocaleString("zh-CN") + " 资源。" : "结余相同。"),
+          "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
+        );
+      }
+    } else if (opening?.[id]) {
       const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
       const optional = input.goosePriority === false && input.career === "store";

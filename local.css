@@ -114,6 +114,22 @@
     margin-top: 4px;
   }
 }
+.north-review-plots {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  background: var(--verd-soft);
+  border-left: 3px solid var(--verd);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.north-review-plots strong {
+  color: var(--verd);
+}
 .north-formations {
   display: flex;
   align-items: center;
