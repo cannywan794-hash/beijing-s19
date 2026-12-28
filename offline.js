@@ -1,7 +1,7 @@
 var define_MANIFEST_default = [["index.html", "8WWJe5nZDMK6mXWi9kkG1gtcnyn/Qs1S6NJhuQOduBY="], ["opening.html", "RTc20gvUziy90iUeTw2VGgCx09ipcrsfDlXsmzpnops="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=be5a59f4a359", "vlpZ9KNZVeFsqluLc7A+i3neCTmAC5EcUsXhOLStBWI="], ["assets/browser-plan.js?v=23f6581b4caf", "I/ZYG0yvEzIemiHqIbUZJPwo+/XyPrD891xEI11eEcY="], ["planner.worker.js?v=9d9d9abdb4e2", "nZ2avbTicE0ndwK+0KeknXYhTrJPcRlEtTr6bA+IC+g="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "HjZxte2rgwUydk3CP4p/sSEN2/GdjKdvyLt7JxDN9Qk="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "5a8167f97440";
+const name = prefix + "9325fe31ffbc";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -106,7 +106,7 @@ async function mobilePage(request) {
   const controller = new AbortController();
   let timer;
   async function firstScreen() {
-    const live = await fetch(request, { signal: controller.signal });
+    const live = await fetch(request, { signal: controller.signal, cache: "no-cache" });
     if (live.status !== 200 || live.redirected || !live.body) return;
     const probe = live.clone().body.getReader();
     try {
@@ -172,7 +172,7 @@ async function serve(request, key) {
     }, 1800);
   });
   async function online() {
-    const live = await fetch(request, { signal: abort.signal });
+    const live = await fetch(request, { signal: abort.signal, cache: "no-cache" });
     if (live.status === 200 && !live.redirected && (await live.clone().text()).includes("</html>"))
       return live;
     return saved;
