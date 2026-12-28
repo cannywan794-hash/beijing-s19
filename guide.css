@@ -1486,10 +1486,11 @@ body:before,
   outline: 2px solid var(--verd);
   outline-offset: 1px;
 }
-#workspaceShell #seasonalNext .north-gain-pair label:last-child {
+#workspaceShell .north-gain-pair label:nth-child(5):last-child {
   grid-column: 1 / -1;
 }
-#workspaceShell .north-steps .in-card #seasonalNext input:disabled {
+#workspaceShell .north-steps .in-card .seasonal-day input:disabled,
+#workspaceShell .north-steps .in-card .north-gain input:disabled {
   background-color: #f1eee8;
   color: #716c63;
 }
@@ -1515,13 +1516,14 @@ body:before,
   padding: 8px 10px;
   font-weight: 500;
 }
+#workspaceShell #seasonalCurrentStatus,
 #workspaceShell #seasonalNextStatus {
   white-space: normal;
   line-height: 1.4;
   text-align: right;
 }
 #workspaceShell [data-add-city],
-#workspaceShell #seasonalNext .secondary {
+#workspaceShell .north-add-grant {
   width: 100%;
   min-height: 44px;
   margin-top: 8px;

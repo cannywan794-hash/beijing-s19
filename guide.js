@@ -1128,6 +1128,219 @@
 
 // Keep one session field for the variable-length lists. Use the form's
 // existing date anchor so changing the season date moves the whole schedule.
+// Chapters 11–15 use a game day anchored to 07:00 Beijing time.
+// Chapters 16–17 use minutes from midnight on the first calendar day.
+const northClockPattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+function northMinute(value) {
+  if (!northClockPattern.test(value))
+    throw Error("请填写有效的到账时分。");
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+}
+function northArrival(reset, current, value) {
+  const minute = (northMinute(value) + 1020) % 1440;
+  return reset + (minute - (current ? 1440 : 0)) * 60000;
+}
+window.northReceipts = (root, day) => {
+  const first = day === 1, daily = day === 4;
+  const byId = (id) => root.querySelector("#" + id);
+  const groups = [];
+  let start, reset;
+  function group(current, clockId, flexId, prefix) {
+    const flex = byId(flexId);
+    const fixed = (first ? [0, 1, 2] : ["W", "I", "S"]).map((k) => byId(prefix + k));
+    let body = flex.closest(".detail-body, .income-season, details");
+    if (body.tagName === "DETAILS") {
+      const content = document.createElement("div");
+      content.className = "detail-body";
+      content.append(...body.querySelectorAll(":scope > .mgrid"));
+      body.append(content);
+      body = content;
+    }
+    const status = byId(current ? "seasonalCurrentStatus" : "seasonalNextStatus");
+    const clock = document.createElement("label");
+    clock.className = "north-gain-time";
+    clock.innerHTML = (daily ? "每日到账" : "到账时间") +
+      '<input type="time" value="07:00" id="' + clockId + '">';
+    const time = clock.querySelector("input");
+    const field = document.createElement("input");
+    field.type = "hidden";
+    field.id = clockId + "Rows";
+    const rows = document.createElement("div");
+    const more = document.createElement("button");
+    more.className = "secondary north-add-grant";
+    more.type = "button";
+    more.textContent = "＋ 再加一笔";
+    const tip = document.createElement("p");
+    tip.className = "north-gain-note";
+    tip.textContent = daily
+      ? "每天重复，时间留空按 07:00。只计当前时刻之后的收入。"
+      : "时间留空按 07:00。每天 07:00 换日，凌晨到账算在前一天。";
+    if (daily) body.querySelector(".income-caption")?.remove();
+    const message = document.createElement("p");
+    message.className = "north-gain-note";
+    body.querySelector(".mgrid, .field").before(clock, tip, message);
+    body.append(field, rows, more);
+
+    // Session storage captures controls by ID. Keep anonymous row inputs in
+    // one JSON field, including incomplete edits, across tool switches.
+    let saved = "";
+    function values() {
+      return Array.from(rows.children, (el) =>
+        Array.from(el.querySelectorAll("input"), (input) => input.value),
+      );
+    }
+    function save(notify = false) {
+      field.value = saved = JSON.stringify(values());
+      refresh();
+      if (notify) field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    function add(data) {
+      const el = document.createElement("div");
+      el.className = "north-gain";
+      el.innerHTML = '<div class="north-gain-bar"><strong></strong><button type="button" aria-label="删除这笔资源">删除</button></div>' +
+        '<div class="north-gain-pair"><label>到账时间<input type="time"></label>' +
+        ["可分配资源", "固定木材", "固定铁矿", "固定石料"].map((name) =>
+          "<label>" + name + '（万）<input type="number" min="0" inputmode="decimal" step="0.0001"></label>'
+        ).join("") + '</div><p class="north-gain-note"></p>';
+      el.querySelectorAll("input").forEach((n, i) => (n.value = data[i] ?? ""));
+      el.querySelector("button").onclick = () => {
+        el.remove();
+        save(true);
+      };
+      rows.append(el);
+    }
+    more.onclick = () => {
+      add(["07:00"]);
+      save(true);
+    };
+    for (const event of ["input", "change"]) {
+      rows.addEventListener(event, () => save());
+      time.addEventListener(event, refresh);
+    }
+    function refresh() {
+      if (saved !== field.value) {
+        rows.textContent = "";
+        saved = field.value;
+        try {
+          for (const data of JSON.parse(saved || "[]"))
+            if (Array.isArray(data)) add(data);
+        } catch {
+          field.value = saved = "";
+        }
+      }
+      const ended = current && start >= reset;
+      more.disabled = ended;
+      let past = false;
+      function update(input, credit, amounts, text) {
+        const atReset = !input.value || input.value === "07:00";
+        const remaining = !daily && !current && start >= reset && atReset;
+        const expired = !daily && !ended && !atReset && northClockPattern.test(input.value) &&
+          northArrival(reset, current, input.value) < start;
+        input.disabled = credit.disabled = ended;
+        for (const el of amounts) el.disabled = ended || remaining;
+        if (expired) past = true;
+        text.classList.toggle("north-expired", expired);
+        text.textContent = ended ? "当天已结束，本笔不计入。"
+          : expired ? "已过到账时间，本笔不计入。未分配的余额请填在 07:00 的可分配资源里。"
+          : remaining ? "固定收入已算入当前库存，只填还未兑换的余额。" : "";
+        text.hidden = !text.textContent;
+      }
+      update(time, flex, fixed, message);
+      Array.from(rows.children).forEach((el, i) => {
+        el.querySelector("strong").textContent = "第 " + (i + 2) + " 笔";
+        const [input, credit, ...amounts] = el.querySelectorAll("input");
+        update(input, credit, amounts, el.querySelector("p"));
+      });
+      if (status) status.textContent = ended ? "已结束"
+        : past ? "已过时间的收入不重复计入"
+        : rows.children.length ? rows.children.length + 1 + " 笔"
+        : [flex, ...fixed].some((el) => !el.disabled && Number(el.value)) ? "已填写" : "";
+    }
+    function read(output, events, input) {
+      refresh();
+      const fixedKey = first ? (current ? "extraCurrent" : "extraNext")
+        : (current ? "seasonalCurrentFixed" : "seasonalFixed");
+      const flexKey = first ? (current ? "flexCurrent" : "flexNext")
+        : (current ? "seasonalCurrentFlexible" : "seasonalFlexible");
+      if (current && start >= reset) {
+        if (first) {
+          output[fixedKey] = [0, 0, 0];
+          output[flexKey] = 0;
+        }
+        return;
+      }
+      const amounts = daily ? [flex.value, ...fixed.map((el) => el.value)] :
+        [input[flexKey] ?? 0, ...(input[fixedKey] ?? [0, 0, 0])];
+      const data = [[time.value, ...amounts], ...values()];
+      const sums = [0, 0, 0, 0];
+      for (const [index, [value, ...raw]] of data.entries()) {
+        const atReset = !value || value === "07:00";
+        const t = daily ? northMinute(value || "07:00") : northArrival(reset, current, value || "07:00");
+        if (!daily && !atReset && t < start) continue;
+        if (!daily && atReset && !current && start >= reset) raw.fill(0, 1);
+        const unit = first && !index ? 1 : 10000;
+        const numbers = raw.map((v) => {
+          const n = Number(v);
+          if (!Number.isFinite(n) || n < 0 || !Number.isSafeInteger(Math.round(n * unit)))
+            throw Error("赛季资源须为非负数字。");
+          return Math.round(n * unit);
+        });
+        if (atReset) numbers.forEach((n, i) => (sums[i] += n));
+        else if (numbers.some(Boolean)) {
+          const [flexible, ...fixed] = numbers.map((n) => daily ? n : n / 10000);
+          events.push({ t, fixed, flexible });
+        }
+      }
+      if (daily) {
+        output.seasonAmounts = sums.slice(1);
+        output.seasonFlex = sums[0];
+      } else if (data.length > 1 || (time.value && time.value !== "07:00") || (!current && start >= reset)) {
+        const [credit, ...stock] = sums.map((n) => first ? n : n / 10000);
+        output[fixedKey] = stock;
+        output[flexKey] = credit;
+      }
+    }
+    groups.push({ refresh, read });
+    return time;
+  }
+  if (!daily) group(true, first ? "currentTime" : "seasonalCurrentTime",
+    first ? "flexCurrent" : "seasonalCurrentFlexible", first ? "current" : "seasonalCurrent");
+  const clock = daily ? group(false, "seasonTime", "seasonFlex", "season") :
+    first ? group(false, "nextTime", "flexNext", "next") :
+    group(false, day === 2 ? "c13SeasonTime" : "seasonalTime", "seasonalFlexible", "seasonal");
+  clock.sync = (now, anchor) => {
+    start = now;
+    reset = anchor;
+    for (const g of groups) g.refresh();
+  };
+  clock.read = (input = {}) => {
+    const events = [], result = {};
+    if (!daily) clock.sync(input.start, input.morning ?? input.day3 ?? input.day4);
+    for (const g of groups) g.read(result, events, input);
+    if (events.length) result[daily ? "dailyReceipts" : "seasonalEvents"] =
+      events.sort((a, b) => a.t - b.t);
+    return result;
+  };
+  return clock;
+};
+
+window.northDaily = (events, receipts, start, end, label) => {
+  if (!receipts) return events;
+  for (let day = Math.floor(start / 1440); day <= Math.floor(end / 1440); day++) {
+    receipts.forEach(({ t: minute, fixed, flexible }, index) => {
+      const t = day * 1440 + minute;
+      if (t <= start || t > end) return;
+      function append(key, type, amount, name) {
+        events.push({ id: "day" + (day + 1) + "-" + key + "-" + (index + 1),
+          t, key, source: label(day + 1) + "赛季限定" + name, type, amount });
+      }
+      if (fixed.some(Boolean)) append("season", "fixed", fixed.slice(), "额外资源");
+      if (flexible) append("season-flexible", "flexible", flexible, "可分配资源");
+    });
+  }
+  return events.sort((a, b) => a.t - b.t);
+};
+
 window.northGains = (season) => {
   const root = document.createElement("div");
   root.innerHTML = `<input type="hidden" id="c13Gains" value="{}">
@@ -1137,21 +1350,7 @@ window.northGains = (season) => {
   const cities = root.querySelector("[data-cities]");
   const add = root.querySelector("[data-add-city]");
   const note = season.querySelector("#seasonalResourcesNote");
-  const next = season.querySelector("#seasonalNext");
-  next.querySelector("summary span").textContent = "第三天资源";
-  const body = next.querySelector(".detail-body");
-  const clock = document.createElement("label");
-  clock.className = "north-gain-time";
-  clock.innerHTML =
-    '到账时间<input type="time" id="c13SeasonTime" value="07:00">';
-  body.prepend(clock);
-  const time = clock.querySelector("input");
-  const rows = document.createElement("div");
-  const more = document.createElement("button");
-  more.className = "secondary";
-  more.type = "button";
-  more.textContent = "＋ 再加一笔";
-  body.append(rows, more);
+  const clock = window.northReceipts(season, 2);
   const levels = {
     4: [5000, 200],
     6: [7000, 300],
@@ -1174,10 +1373,7 @@ window.northGains = (season) => {
         ),
       ],
     }));
-    const grants = Array.from(rows.children, (el) =>
-      Array.from(el.querySelectorAll("input"), (n) => n.value),
-    );
-    field.value = JSON.stringify({ sieges, grants });
+    field.value = JSON.stringify({ sieges });
     if (notify) field.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function card(parent) {
@@ -1263,19 +1459,6 @@ window.northGains = (season) => {
   function label() {
     add.textContent = cities.children.length ? "＋ 另打一座城" : "＋ 添加攻城";
   }
-  function grant(data) {
-    const el = card(rows);
-    el.innerHTML = `<div class="north-gain-bar"><strong>第三天资源</strong><button type="button" aria-label="删除这笔资源">删除</button></div>
-      <div class="north-gain-pair"><label>到账时间<input type="time"></label>${["可分配资源", "固定木材", "固定铁矿", "固定石料"].map((name) => "<label>" + name + '（万）<input type="number" min="0" inputmode="decimal" step="0.0001"></label>').join("")}</div>`;
-    const message = document.createElement("p");
-    message.className = "north-gain-note";
-    el.append(message);
-    el.querySelectorAll("input").forEach((n, i) => (n.value = data[i] ?? ""));
-    el.querySelector("button").onclick = () => {
-      el.remove();
-      save(true);
-    };
-  }
   add.onclick = () => {
     city({
       levels: [8],
@@ -1286,71 +1469,28 @@ window.northGains = (season) => {
     label();
     save(true);
   };
-  more.onclick = () => {
-    grant(["07:00"]);
-    save(true);
-  };
   field.restore = () => {
-    cities.textContent = rows.textContent = "";
+    cities.textContent = "";
     try {
       const data = JSON.parse(field.value);
       (data.sieges ?? []).forEach(city);
-      (data.grants ?? []).forEach(grant);
+      // Migrate older sessions that stored day-three rows with sieges.
+      const rows = season.querySelector("#c13SeasonTimeRows");
+      if (!rows.value && data.grants) rows.value = JSON.stringify(data.grants);
     } catch {
-      cities.textContent = rows.textContent = "";
+      cities.textContent = "";
       field.value = "{}";
     }
     label();
   };
-  // All game days run from 07:00 through 06:59. The reset entry is
-  // special on review: fixed rewards are in stock, unspent credit is not.
-  function arrival(day3, day, value) {
-    const [h, m] = value.split(":").map(Number);
-    const sinceReset = ((h - 7 + 24) % 24) * 60 + m;
-    return day3 + ((Number(day) - 3) * 1440 + sinceReset) * 60000;
-  }
-  const status = next.querySelector("#seasonalNextStatus");
-  const firstFixed = ["W", "I", "S"].map((k) =>
-    next.querySelector("#seasonal" + k),
-  );
-  const tip = document.createElement("p");
-  tip.className = "north-gain-note";
-  tip.textContent = "时间留空按 07:00。每天 07:00 换日，凌晨到账算在前一天。";
-  clock.after(tip);
   let startAt, resetAt;
+  function arrival(day3, day, value) {
+    return northArrival(day3, Number(day) === 2, value);
+  }
   function refresh() {
     for (const el of cities.children) el.updateReceipt();
-    let past = false;
-    function updateRow(value, fixed, message) {
-      const reset = !value || value === "07:00";
-      const remaining = reset && review;
-      const expired = !reset && arrival(resetAt, 3, value) < startAt;
-      for (const el of fixed) el.disabled = remaining;
-      if (expired) past = true;
-      message.classList.toggle("north-expired", expired);
-      message.textContent = expired
-        ? "已过到账时间，本笔不计入。未分配的余额请填在 07:00 的可分配资源里。"
-        : remaining
-          ? "固定收入已算入当前库存，只填还未兑换的余额。"
-          : "";
-      message.hidden = !message.textContent;
-    }
-    updateRow(time.value, firstFixed, firstMessage);
-    Array.from(rows.children).forEach((el, i) => {
-      el.querySelector("strong").textContent = "第 " + (i + 2) + " 笔";
-      const [clock, , ...fixed] = el.querySelectorAll("input");
-      updateRow(clock.value, fixed, el.querySelector("p"));
-    });
-    if (status)
-      status.textContent = past
-        ? "已过时间的收入不重复计入"
-        : rows.children.length
-          ? rows.children.length + 1 + " 笔"
-          : "";
+    clock.sync(startAt, resetAt);
   }
-  const firstMessage = document.createElement("p");
-  firstMessage.className = "north-gain-note";
-  tip.after(firstMessage);
   field.sync = (start, day3) => {
     startAt = start;
     resetAt = day3;
@@ -1360,11 +1500,10 @@ window.northGains = (season) => {
         "可分配资源由规划器分给木、铁、石。已过时间的定时收入请计入库存，未分配的余额请填在当天 07:00。";
     refresh();
   };
-  time.addEventListener("change", refresh);
   field.read = (input) => {
     save();
-    const { sieges, grants } = JSON.parse(field.value);
-    const output = {};
+    const { sieges } = JSON.parse(field.value);
+    const output = clock.read(input);
     const active = [];
     for (const item of sieges) {
       if (!item.enabled) continue;
@@ -1372,39 +1511,9 @@ window.northGains = (season) => {
       const t = arrival(input.day3, item.day, item.time);
       if (t >= input.start) active.push({ t, levels: item.levels });
     }
+    if (active.length + (output.seasonalEvents?.length || 0) > 32)
+      throw Error("同盟攻城和定时资源合计最多 32 笔，请合并同一时间的资源。");
     if (active.length) output.sieges = active;
-    const batches = [];
-    let resetCredit = 0;
-    const resetStock = [0, 0, 0];
-    function append(value, flexible, fixed) {
-      const t = arrival(input.day3, 3, value || "07:00");
-      const reset = t === input.day3;
-      if (!reset && t < input.start) return;
-      if (reset && input.start >= input.day3) fixed = [0, 0, 0];
-      if (![flexible, ...fixed].every((n) => Number.isFinite(n) && n >= 0))
-        throw Error("赛季资源须为非负数字。");
-      if (reset) {
-        resetCredit += Math.round(flexible * 10000);
-        fixed.forEach((n, i) => (resetStock[i] += Math.round(n * 10000)));
-      } else if (flexible || fixed.some(Boolean))
-        batches.push({ t, fixed, flexible });
-    }
-    append(
-      time.value,
-      input.seasonalFlexible ?? 0,
-      input.seasonalFixed ?? [0, 0, 0],
-    );
-    for (const [value, flex, ...fixed] of grants)
-      append(value, Number(flex), fixed.map(Number));
-    if (
-      input.start >= input.day3 ||
-      (time.value && time.value !== "07:00") ||
-      grants.some(([v]) => !v || v === "07:00")
-    ) {
-      output.seasonalFlexible = resetCredit / 10000;
-      output.seasonalFixed = resetStock.map((n) => n / 10000);
-    }
-    if (batches.length) output.seasonalEvents = batches;
     return output;
   };
   label();
