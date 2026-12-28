@@ -418,14 +418,18 @@ window.northRefineError = (root, error) => {
     : "优化未完成，原方案已保留。" + (error.message || "请重试。");
   status.insertAdjacentHTML("beforeend", '<button type="button" class="pass-link" data-report="refine">反馈问题</button>');
 };
+// Keep both full ledgers in this tab, but serialize only the displayed one.
+const refiningFrom = new WeakMap();
+const otherSearch = new WeakMap();
 const routeControls =
-  "[data-economic-route], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
-function refineRoute(root, panel, key, more, priority) {
+  "[data-economic-route], [data-search-switch], [data-preview-plan], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], .north-mill button, .north-mill input";
+function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
   if (!submit || !cancel || submit.disabled || root.dataset.state === "stale") return;
   const status = panel.querySelector("[data-refine-status]");
   const controls = [...panel.querySelectorAll(routeControls)].filter(el => !el.disabled);
+  refiningFrom.set(root, { result, input });
   root.dataset.refiningRoute = key;
   if (priority) root.dataset.refiningPriority = priority;
   delete status.dataset.failed;
@@ -439,13 +443,14 @@ function refineRoute(root, panel, key, more, priority) {
     if (stale && submit.disabled) cancel.click();
     if (submit.disabled) return;
     observer.disconnect();
+    refiningFrom.delete(root);
     delete root.dataset.refiningRoute;
     delete root.dataset.refiningPriority;
     // Success replaces the entire panel, including the old controls.
     if (!root.contains(more)) return;
     panel.querySelector(".north-search-meter")?.remove();
     more.textContent = "继续优化";
-    more.onclick = () => refineRoute(root, panel, key, more, priority);
+    more.onclick = () => refineRoute(root, panel, key, more, priority, result, input);
     if (stale) {
       status.textContent = "";
       return;
@@ -463,11 +468,8 @@ function refineRoute(root, panel, key, more, priority) {
     if (!submit.disabled) finish();
   }
 }
-window.localRender = (root, result, input, selected) => {
-  const { day, candidates, limit } = result;
-  // A local tab replaces its own buttons and stops the native click
-  // handler. Save only explicit selections, never a restore or preview.
-  const saveChoice = () => root.dispatchEvent(new Event("north:choice"));
+function routeSelection(result, priority) {
+  const { day } = result;
   const earlyPair = day === 3 && result.fasterAlignment;
   const useEarlyPair = earlyPair && result.useFasterAlignment;
   const option = useEarlyPair ? earlyPair :
@@ -480,9 +482,8 @@ window.localRender = (root, result, input, selected) => {
     alternate.chapter14At < result.routes.fastest.chapter14At;
   // Apply the current priority only to a successful in-place refinement.
   // New calculations use the planner default, saved plans retain their choice.
-  if (earlierBarracks && result.refined && !result.selectedRoute &&
-      root.dataset.refiningRoute && root.dataset.refiningPriority)
-    result.useAlternate = root.dataset.refiningPriority === "14";
+  if (earlierBarracks && result.refined && !result.selectedRoute && priority)
+    result.useAlternate = priority === "14";
   const useAlternate = alternate && result.useAlternate;
   const quick = day === 2 && useAlternate && result.quickComparison;
   const stoneTable = earlierBarracks && result.stoneComparison;
@@ -506,6 +507,30 @@ window.localRender = (root, result, input, selected) => {
     for (const id of ["yield", "rest"]) {
       if (quick[id]) routes[id] = { ...routes[id], ...quick[id] };
     }
+  return {
+    earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
+    stoneTable, stone, improved, useInvestment, opening, freeOpening,
+    comparisonAt, manual, armyOption, routes,
+  };
+}
+window.localRender = (root, result, input, selected) => {
+  const { day, candidates, limit } = result;
+  // A local tab replaces its own buttons and stops the native click
+  // handler. Save only explicit selections, never a restore or preview.
+  const saveChoice = () => root.dispatchEvent(new Event("north:choice"));
+  const before = refiningFrom.get(root);
+  if (before && root.dataset.refiningRoute && result.refined &&
+      !result.selectedRoute && before.result.day === day &&
+      JSON.stringify(before.input) === JSON.stringify(input)) {
+    otherSearch.set(result, before.result);
+    refiningFrom.delete(root);
+  }
+  const counterpart = otherSearch.get(result);
+  const {
+    earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
+    stoneTable, stone, improved, useInvestment, opening, freeOpening,
+    comparisonAt, manual, armyOption, routes,
+  } = routeSelection(result, root.dataset.refiningRoute && root.dataset.refiningPriority);
   const esc = (v) =>
     String(v).replace(
       /[&<>"']/g,
@@ -1848,6 +1873,111 @@ window.localRender = (root, result, input, selected) => {
     merge.onclick = () => change(selected === end ? start : end, "[data-mill-all]");
     panel.querySelector(".timeline").before(box);
   }
+  function compareSearches(hero, key, id, active) {
+    const previous = routeSelection(counterpart);
+    const target = id === "ranking" && counterpart.useRankingAlternative && previous.armyOption
+      ? previous.armyOption : previous.routes[id];
+    const available = target && !(day === 2 && id === "fastest" &&
+      target.chapterAt >= (counterpart.newbie ?? reference + 180 * 60000));
+    const box = document.createElement("section");
+    box.className = "north-search-compare";
+    const heading = document.createElement("strong");
+    heading.textContent = result.refined ? "当前为优化后方案" : "当前为原方案";
+    box.append(heading);
+    const note = document.createElement("small");
+    if (!available) {
+      note.textContent = "另一套方案没有这条路线，切换后显示可用路线。";
+    } else {
+      const [a, b] = result.refined ? [target, active] : [active, target];
+      const grid = document.createElement("div");
+      grid.className = "north-search-values";
+      grid.dataset.current = result.refined ? "expanded" : "original";
+      const line = (title, left, right, date) => {
+        const label = document.createElement("span");
+        label.textContent = title;
+        if (date) {
+          const tag = document.createElement("small");
+          tag.textContent = date;
+          label.append(tag);
+        }
+        grid.append(label);
+        for (const value of [left, right]) {
+          const field = document.createElement("span");
+          field.textContent = value;
+          grid.append(field);
+        }
+      };
+      line("对照", "原方案", "优化后");
+      if (a.ranking && b.ranking) {
+        line("新增繁荣", a.ranking.gain, b.ranking.gain);
+      } else {
+        const stamp = day === 4 ? time : dateLabel;
+        const pair = (name, x, y) => {
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+          const first = stamp(x), second = stamp(y);
+          const sameDay = first.slice(0, -5) === second.slice(0, -5);
+          if (sameDay)
+            line(name, first.slice(-5), second.slice(-5), first.slice(0, -5).trim());
+          else line(name, first, second);
+        };
+        for (const n of [[], [11, 12], [13], [14, 15], [16, 17]][day]) {
+          if (n === 11 && input.reviewLandCount >= 4) continue;
+          pair("第" + n + "章", a.marks?.[n], b.marks?.[n]);
+        }
+        if (!result.partial && !counterpart.partial) {
+          pair("全部达标", a.end, b.end);
+          const minutes = Math.round((b.end - a.end) / (day === 4 ? 1 : 60000));
+          note.textContent = minutes
+            ? "优化后" + (minutes < 0 ? "提前 " : "晚 ") + Math.abs(minutes) + " 分钟达标。"
+            : "两套方案达标时间相同。";
+        }
+        if (comparisonAt === previous.comparisonAt) {
+          const balance = route => Math.round(route.comparisonExact ?? route.comparisonValue);
+          if (Number.isFinite(balance(a)) && Number.isFinite(balance(b)))
+            line("结余资源", balance(a).toLocaleString("zh-CN"), balance(b).toLocaleString("zh-CN"));
+        } else {
+          const times = result.refined ? [previous.comparisonAt, comparisonAt] : [comparisonAt, previous.comparisonAt];
+          if (times[0] !== a.end || times[1] !== b.end) pair("结算", ...times);
+          note.textContent += "结算时间不同，资源总数不能直接比较。";
+        }
+      }
+      box.append(grid);
+    }
+    if (note.textContent) box.append(note);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.dataset.searchSwitch = "";
+    button.disabled = adviceJobs.has(result);
+    button.textContent = button.disabled ? "建议比较中…" :
+      result.refined ? "切回原方案" : "查看优化后方案";
+    button.onclick = event => {
+      event.stopPropagation();
+      if (button.disabled || root.dataset.state === "stale" || !root.contains(button)) return;
+      const ledgerOpen = panel.querySelector(".local-ledger")?.open;
+      // Preserve the object held by the form's native session controller.
+      otherSearch.set(result, { ...result });
+      for (const name of Object.keys(result)) delete result[name];
+      Object.assign(result, counterpart);
+      if (day === 4) {
+        // The last chapter stores the selected tab separately. Let its
+        // controller render, set the ready state and save in one operation.
+        if (!available) window.localRender(root, result, input, key);
+        panel.querySelector('[data-economic-route][aria-pressed="true"]').click();
+      } else {
+        window.localRender(root, result, input, key);
+        saveChoice();
+      }
+      if (ledgerOpen) panel.querySelector(".local-ledger").open = true;
+      const next = panel.querySelector("[data-search-switch]");
+      next?.focus({ preventScroll: true });
+      next?.closest(".north-search-compare").scrollIntoView({ block: "nearest" });
+    };
+    const hint = document.createElement("small");
+    hint.textContent = "离开本页只保留当前方案。";
+    box.append(button, hint);
+    hero.querySelector(".offline-note").before(box);
+  }
   const write = (key) => {
     const preview = day === 2 && key === "investment" &&
       (result.previewPlan === "preview" ? result.advice :
@@ -2038,6 +2168,13 @@ window.localRender = (root, result, input, selected) => {
         // Patch only the waiting row. A tab change, an expanded ledger or
         // the user's current position must survive a delayed suggestion.
         job.refresh = () => {
+          // The streaming recommendation updates the same result object.
+          // Wait for it before allowing either plan to replace that object.
+          const toggle = hero.querySelector("[data-search-switch]");
+          if (toggle && root.dataset.state !== "stale") {
+            toggle.disabled = false;
+            toggle.textContent = result.refined ? "切回原方案" : "查看优化后方案";
+          }
           const row = hero.querySelector("[data-advice-status]");
           if (!row) return;
           if (root.dataset.state === "stale") return row.remove();
@@ -2389,8 +2526,8 @@ window.localRender = (root, result, input, selected) => {
       '<div class="offline-refine"><small>已比较 ' +
         Number(candidates) +
         " 个候选方案 · 本地估算，未证明最优</small>" +
-        (result.refined
-          ? "<small>已完成扩展搜索</small>"
+        (counterpart || result.refined
+          ? "<small>" + (result.refined ? "已完成扩展搜索" : "初次规划") + "</small>"
           : '<button type="button" class="secondary" data-local-more>继续优化</button><small role="status" data-refine-status></small>') +
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking
@@ -2403,7 +2540,7 @@ window.localRender = (root, result, input, selected) => {
             (day === 3 && id === "rest" && r.earlierAlignment
               ? " 两天军屯均选石料，全部达标提前 " +
                 r.earlierAlignment +
-                " 分钟。「继续优化」可比较更晚达标、结余较多的方案。"
+                (counterpart ? " 分钟。" : " 分钟。「继续优化」可比较更晚达标、结余较多的方案。")
               : "") +
             (useInvestment && !improved[id]
               ? " 当前对比采用本地备选收益。"
@@ -2423,6 +2560,7 @@ window.localRender = (root, result, input, selected) => {
               : "")) +
         "</p>",
     );
+    if (counterpart && !preview && hero) compareSearches(hero, key, id, r);
     const remaining =
       day === 3
         ? "未使用资源：" +
@@ -2558,7 +2696,7 @@ window.localRender = (root, result, input, selected) => {
     }
     const more = panel.querySelector("[data-local-more]");
     if (more) more.onclick = () => refineRoute(root, panel, key, more,
-      earlierBarracks ? (useAlternate ? "14" : "15") : undefined);
+      earlierBarracks ? (useAlternate ? "14" : "15") : undefined, result, input);
     if (day !== 4)
       for (const el of panel.querySelectorAll("[data-economic-route]"))
         el.onclick = (ev) => {
