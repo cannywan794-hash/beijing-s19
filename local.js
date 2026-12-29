@@ -682,6 +682,47 @@ function refineRoute(root, panel, key, more, priority, result, input) {
     if (!submit.disabled) finish();
   }
 }
+// A new inventory supersedes every balance in the previous ledger. Carry
+// decisions only, including the alternative the player actually selected.
+window.northRankSeed = function (input, previous, result) {
+  if (!input.rankingEnabled || !previous?.rankingEnabled ||
+      previous.day4 !== input.day4 || previous.rankingSeason !== input.rankingSeason ||
+      previous.season !== input.season ||
+      previous.career !== input.career || previous.start > input.start ||
+      !result?.local || result.day !== 3 ||
+      Object.entries(previous.lv ?? {}).some(([key, level]) => input.lv?.[key] < level))
+    return null;
+  const route = result.useRankingAlternative ? result.rankingAlternative : result.routes?.ranking;
+  if (!route?.ledgerVerified || !Array.isArray(route.timeline) ||
+      !Array.isArray(route.ranking?.goals) || !route.choice) return null;
+  const steps = [], purchases = [], chapterTypes = {};
+  let prefix = route.timeline.filter(e => e?.kind === "cost").length - route.ranking.goals.length;
+  if (prefix < 0) return null;
+  let grain, passed = 13;
+  for (const e of route.timeline) {
+    if (e?.kind === "cost") {
+      if (prefix-- <= 0) purchases.push({ key: e.key, level: e.level });
+      else if (e.level > (input.lv?.[e.key] ?? 0))
+        steps.push({ kind: e.key, lv: e.level, t: e.t, land: e.techResource });
+    } else if (e?.kind === "allocation" && e.t >= input.start) {
+      steps.push({ pool: e.pool, r: e.resource, count: e.count, t: e.t });
+    } else if (e?.kind === "chapter") {
+      passed++;
+    } else if (e?.title === "五谷丰登" && e.t >= input.day4) {
+      grain = passed;
+    } else if (e?.outer && /^第1[45]章外城新增/.test(e.title)) {
+      chapterTypes[e.title.slice(1, 3)] = [0, 1, 2].map(i =>
+        e.outer.eight?.[i] + e.outer.nine?.[i]);
+    }
+  }
+  return { continuation: {
+    from: previous.start, day4: previous.day4, career: previous.career,
+    season: previous.season || previous.rankingSeason || "s19", levels: previous.lv ?? {},
+    military3: route.choice.currentMilitary, military4: route.choice.military,
+    grain, noNight: route.choice.noNight === true, chapterTypes, steps, purchases,
+  } };
+};
+
 function routeSelection(result, priority) {
   const { day } = result;
   const earlyPair = day === 3 && result.fasterAlignment;
@@ -1374,14 +1415,21 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         .join("，");
     const sameArmy = describe(routes.ranking) === describe(armyOption);
     const wait = armyOption.ranking.capitalWait;
+    const resumed = armyOption.ranking.continuation;
     const expanded = result.refined && reviewing;
     const group = document.createElement("div");
     group.className = "north-rank-army";
     const text = document.createElement("strong");
     text.textContent = active
-      ? "本地备选 · 比默认多 " + extra + " 繁荣"
-      : (wait ? "调整升级时机可多 " : expanded ? "扩展方案可多 " : "调整军屯可多 ") + extra + " 繁荣";
+      ? (resumed ? "已接续" : "本地备选") + " · 比默认多 " + extra + " 繁荣"
+      : (resumed ? "接着上次方案可多 " : wait ? "调整升级时机可多 " : expanded ? "扩展方案可多 " : "调整军屯可多 ") + extra + " 繁荣";
     group.append(text);
+    if (resumed) {
+      const note = document.createElement("div");
+      note.textContent = "按当前库存和等级重新核算，沿用上次冲榜顺序中的 " +
+        resumed.reused + " 项升级。已完成的升级不再扣费。";
+      group.append(note);
+    }
     if (wait) {
       const timing = document.createElement("div");
       timing.textContent = (sameArmy ? "军屯不变，" : "") + "等 " + time(wait.at).slice(-5) +
@@ -1389,7 +1437,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         "后再升资源地科技 5 级。";
       group.append(timing);
     }
-    if (sameArmy && !wait) {
+    if (sameArmy && !wait && !resumed) {
       const note = document.createElement("div");
       note.textContent = "军屯不变，调整升级顺序。";
       group.append(note);
@@ -1409,6 +1457,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     button.dataset.rankArmy = "";
     button.textContent = active
       ? "返回默认冲榜"
+      : resumed ? "查看接续方案"
       : wait ? "查看国都备选"
       : expanded
         ? "查看扩展方案"
@@ -2647,6 +2696,11 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     }
     if (day === 3 && r.ranking?.breakdown && r.ranking.gain) {
       const score = hero?.querySelector("[data-ranking-summary] .ranking-gain");
+      if (reviewing && r.ranking.baseGain === 0) {
+        const note = score?.closest("p")?.nextElementSibling;
+        if (note?.matches("p:not([role])"))
+          note.textContent = "第 14、15 章和资源地 5 级已完成。只计算本次新增繁荣，不含第 16、17 章奖励。";
+      }
       score?.closest("p")?.after(rankingBreakdown(r.ranking.breakdown, scoreOpen));
     }
     const picker = hero?.querySelector(".route-actions");
