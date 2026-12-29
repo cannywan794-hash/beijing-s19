@@ -939,6 +939,96 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   }
   const dayLabel = (t) => ui.day(t, reference, day + 1);
   const dateLabel = (t) => dayLabel(t) + " " + ui.date(t).split(" ")[1];
+  // Match the native comparison table's ordering, also for sub-unit ties.
+  // Older saved comparisons contain totals only and remain readable.
+  function manualSteps(tip, rows, original) {
+    const stamp = day === 4 ? time : dateLabel;
+    const amount = n => Math.round(n).toLocaleString("zh-CN");
+    const describe = row => {
+      if (row === original.unchanged) return "只提前升级资源地";
+      const changes = [];
+      if (row.grain3 && row.grain3 !== original.base.grain3)
+        changes.push(row.grain3 === "after" ? "过章后开五谷" :
+          (input.start > input.day3 ? "立即开五谷" : "07:00 开五谷"));
+      for (const [key, label] of [
+        ["military2", ""], ["military3", "第三天"], ["military4", "第四天"],
+        ["today", "当日"], ["daily", "后续每日"],
+      ]) {
+        const combo = row[key];
+        if (!combo || combo.every((n, i) => n === original.base[key]?.[i])) continue;
+        changes.push(label + combo.map((n, i) => n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、"));
+      }
+      return changes.join(" · ");
+    };
+    const supplies = plan => Object.entries(plan.unused ?? {}).map(([key, n]) =>
+      key === "自选资源" ? key + fmt(n) + "万" : key + "×" + n).join("、") || "无";
+    for (const row of rows) {
+      const { plan } = row;
+      if (!plan?.visits?.length) continue;
+      const name = describe(row);
+      if (!name) continue;
+      const details = document.createElement("details");
+      details.className = "north-army-steps";
+      const title = document.createElement("summary");
+      title.textContent = name;
+      const finish = document.createElement("small");
+      finish.textContent = stamp(plan.end) + " 达标";
+      title.append(finish);
+      details.append(title);
+      if (original.base.plan) {
+        const base = original.base.plan;
+        const result = document.createElement("div");
+        result.className = "north-army-difference";
+        const gain = Math.round(row.value - original.base.value);
+        const diff = plan.unusedValue - base.unusedValue;
+        const heading = document.createElement("span");
+        heading.textContent = "截至" + stamp(original.until);
+        result.append(heading);
+        for (const [label, value] of [["库存", gain - diff], ["未用补给折算", diff], ["比原设置多", gain]]) {
+          const row = document.createElement("div");
+          const number = document.createElement("b");
+          number.textContent = (value > 0 ? "+" : "") + amount(value);
+          row.append(label, number);
+          result.append(row);
+        }
+        details.append(result);
+      }
+      function visits(steps, settlement) {
+        const list = document.createElement("div");
+        list.className = "north-army-visits";
+        if (settlement) {
+          const note = document.createElement("strong");
+          note.textContent = "达标后结算";
+          list.append(note);
+        }
+        for (const visit of steps) {
+          const label = document.createElement("b");
+          label.textContent = stamp(visit.at);
+          const items = document.createElement("ol");
+          for (const step of visit.steps) {
+            const item = document.createElement("li");
+            item.textContent = step;
+            items.append(item);
+          }
+          list.append(label, items);
+        }
+        details.append(list);
+      }
+      visits(plan.visits, false);
+      if (plan.settlement?.length) visits(plan.settlement, true);
+      const balance = document.createElement("p");
+      balance.textContent = stamp(original.until) + " 结算库存（万）　木 " +
+        fmt(plan.stock[0]) + "　铁 " + fmt(plan.stock[1]) + "　石 " + fmt(plan.stock[2]);
+      if (plan.unused) {
+        const left = document.createElement("span");
+        left.textContent = "未用补给　" + supplies(plan) +
+          (plan.unusedValue ? "（折合 " + fmt(plan.unusedValue) + " 万）" : "");
+        balance.append(document.createElement("br"), left);
+      }
+      details.append(balance);
+      tip.append(details);
+    }
+  }
   function allocation(r) {
     const byDate = new Map();
     const ensureDay = (label) => {
@@ -2859,7 +2949,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       if (schedule) hero.querySelector(".time-cards")?.after(schedule);
     }
     const tip = hero?.querySelector("[data-manual-tip]");
-    if (tip) {
+    if (tip && manual) {
+      const { base, unchanged } = manual;
+      const alternatives = manual.alternatives.slice().sort((a, b) => b.value - a.value || a.at - b.at);
+      let steps = alternatives;
       const hint = document.createElement("p");
       hint.className = "hint";
       hint.textContent =
@@ -2871,7 +2964,6 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "按当前升级顺序和作息试算至" +
           dateLabel(result.manualComparison.until) +
           "，重新规划时顺序和收益可能变化。";
-        const { base, unchanged, alternatives } = result.manualComparison;
         if (
           unchanged &&
           unchanged.at === base.at &&
@@ -2888,7 +2980,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             direct.lastElementChild.textContent =
               "+" + gain.toLocaleString("zh-CN");
             rows[1].after(direct);
-            const data = [null, base, unchanged, ...alternatives];
+            steps = [unchanged, ...alternatives];
+            const data = [null, base, ...steps];
             tip
               .querySelectorAll(".manual-grid [role=row]")
               .forEach((row, i) => {
@@ -2926,34 +3019,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         if (pick) pick.textContent = "军屯试算 · 查看步骤";
         hint.textContent = "只调整军屯，按当前升级顺序试算。原设置已保留，重新规划可能换用其他顺序。";
         tip.append(hint);
-        for (const { military2, plan } of manual.alternatives) {
-          if (!plan?.visits?.length || !military2) continue;
-          const name = military2.map((n, i) => n ? "木铁石"[i] + "×" + n : "").filter(Boolean).join("、");
-          const details = document.createElement("details");
-          details.className = "north-army-steps";
-          const title = document.createElement("summary");
-          title.textContent = name + "　" + dateLabel(plan.end) + " 达标";
-          details.append(title);
-          const list = document.createElement("div");
-          list.className = "north-army-visits";
-          for (const visit of plan.visits) {
-            const label = document.createElement("b");
-            label.textContent = dateLabel(visit.at);
-            const items = document.createElement("ol");
-            for (const step of visit.steps) {
-              const item = document.createElement("li");
-              item.textContent = step;
-              items.append(item);
-            }
-            list.append(label, items);
-          }
-          const balance = document.createElement("p");
-          balance.textContent = dateLabel(manual.until) + " 结算库存（万）　木 " +
-            fmt(plan.stock[0]) + "　铁 " + fmt(plan.stock[1]) + "　石 " + fmt(plan.stock[2]);
-          details.append(list, balance);
-          tip.append(details);
-        }
       } else tip.append(hint);
+      manualSteps(tip, steps, manual);
     }
     function routeSwitch(attr, flag, label, text, heading, times) {
       const block = document.createElement("div");

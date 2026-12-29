@@ -1146,6 +1146,12 @@ body:before,
     line-height: 1.65;
     text-wrap: balance;
   }
+  .north-topics {
+    display: block;
+  }
+  .north-topics > span {
+    display: none;
+  }
   html[data-embedded] .north-banner p {
     max-width: 100%;
   }
@@ -1301,6 +1307,15 @@ body:before,
   }
   #workspaceShell .north-foot {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 390px) {
+  #workspaceShell #day4StartRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #day4StartRow > div.mini {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 @media (max-width: 370px) {
@@ -1624,20 +1639,54 @@ body:before,
 }
 .north-army-steps > summary {
   display: block;
-  padding: 11px 0;
+  position: relative;
+  padding: 10px 24px 10px 6px;
   color: var(--verd);
   cursor: pointer;
   font-weight: 650;
+}
+.north-army-steps > summary small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
 }
 .north-army-steps > summary::-webkit-details-marker {
   display: none;
 }
 .north-army-steps > summary::after {
   content: "＋";
-  float: right;
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 .north-army-steps[open] > summary::after {
   content: "−";
+}
+.north-army-difference {
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--sunken);
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.north-army-difference > span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.north-army-difference > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 4px;
+}
+.north-army-difference > div:last-child {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--verd);
 }
 .north-army-visits {
   margin: 0 0 10px 4px;
