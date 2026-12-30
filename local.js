@@ -275,6 +275,11 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
+  if (result.day === 1 && ["craft", "doctor"].includes(input?.career) &&
+      input.start < input.morning && input.levels?.palace === 6 &&
+      !input.reviewLandCount && input.militaryCount === 1 &&
+      !["0", "1"].includes(String(input.militaryMode)) &&
+      (result.militaryRevision ?? 0) < 5) return true;
   const basicWoodIron = () => !input.openingOrders && input.outerMode !== "manual" &&
     input.militaryMode === "WI" && input.levels.palace === 6 &&
     !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
@@ -3284,7 +3289,11 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
         : "结余相同";
       const workshops = common?.mixed === "workshops";
-      const message = workshops && id !== "fastest"
+      const message = common?.timber
+        ? (id === "fastest"
+          ? "最速路线不变。切换后可在「最高收益」和「拒绝熬夜」查看首晚先升木工所的方案。"
+          : timing + "所选路线预计" + balance + "。最速路线保持不变。")
+        : workshops && id !== "fastest"
         ? "切换后仅「最速过章」的步骤改变，两套方案按 " + dateLabel(common.at) + " 比较。"
         : common?.buffered
         ? (id === "fastest"
@@ -3297,7 +3306,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
+        common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
+          : workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
           : common?.mixed
           ? freeOpening ? "返回铁匠铺优先"
             : common.mixed === "quarry" ? "对比先升石工所" : "对比自由安排"
