@@ -754,6 +754,128 @@ window.northSimBackup = ({
       byId("sessionClose").click();
     else byId("sessionOpen").click();
   };
+  // Keep the map and counts on the full filtered set. Only render a page
+  // of editable rows on phones, even when selecting a distant pin.
+  window.northLandPager = (root, view, redraw, save) => {
+    const get = selector => root.querySelector(selector);
+    const result = get("#l9Result");
+    const narrow = window.matchMedia("(max-width:900px)");
+    const size = 50;
+    const nav = document.createElement("nav");
+    nav.className = "north-land-nav";
+    nav.setAttribute("aria-label", "九级地查询导航");
+    nav.innerHTML =
+      '<button type="button" data-go="query">条件</button>' +
+      '<button type="button" data-go="filter">筛选</button>' +
+      '<button type="button" data-go="map">地图</button>' +
+      '<button type="button" data-go="list">列表</button>' +
+      '<label><span></span><select aria-label="跳到地块列表第几页"></select></label>';
+    const summary = document.createElement("div");
+    summary.className = "north-land-summary";
+    summary.innerHTML = '<strong role="status"></strong><span>勾选已占 · 点坐标复制</span>';
+    const footer = document.createElement("div");
+    footer.className = "north-land-pages";
+    footer.innerHTML =
+      '<button type="button" class="secondary">上一页</button>' +
+      '<span></span><button type="button" class="secondary">下一页</button>';
+    result.prepend(nav);
+    const table = get(".l9-table-wrap");
+    table.before(summary);
+    table.after(footer);
+    const targets = {
+      query: get(".l9-query"),
+      filter: get("#l9Types"),
+      map: get(".l9-map"),
+      list: summary,
+    };
+    const select = nav.querySelector("select");
+    const [prev, next] = footer.querySelectorAll("button");
+    const buttons = [...nav.querySelectorAll("button")];
+    let pages = 0, total = -1, frame;
+    function highlight() {
+      frame = null;
+      if (!narrow.matches || result.hidden) return;
+      const top = nav.getBoundingClientRect().bottom + 20;
+      const active = !summary.hidden && summary.getBoundingClientRect().top < top
+        ? "list" : targets.map.getBoundingClientRect().top < top ? "map" : "filter";
+      for (const button of buttons) {
+        if (button.dataset.go === active) button.setAttribute("aria-current", "location");
+        else button.removeAttribute("aria-current");
+      }
+    }
+    function schedule() {
+      if (!frame && narrow.matches && !result.hidden)
+        frame = requestAnimationFrame(highlight);
+    }
+    function jump(node) {
+      node.scrollIntoView({ block: "start", behavior: "instant" });
+      schedule();
+    }
+    for (const button of buttons) button.onclick = () => {
+      const key = button.dataset.go;
+      if (key === "list") jump(get("#l9Rows .is-selected") || (summary.hidden ? get("#l9Empty") : summary));
+      else jump(targets[key]);
+    };
+    function turn(page) {
+      if (!narrow.matches || page < 0 || page >= pages) return;
+      view.landPage = page;
+      redraw();
+      save();
+      jump(summary);
+    }
+    prev.onclick = () => turn(view.landPage - 1);
+    next.onclick = () => turn(view.landPage + 1);
+    select.onchange = () => turn(Number(select.value));
+    function resize() {
+      if (!result.hidden) redraw();
+    }
+    narrow.addEventListener ? narrow.addEventListener("change", resize) : narrow.addListener?.(resize);
+    window.addEventListener("scroll", schedule, { passive: true });
+    return {
+      get paged() { return narrow.matches; },
+      reset() { view.landPage = 0; },
+      reveal(index) {
+        if (!narrow.matches) return;
+        view.landPage = Math.floor(index / size);
+        save();
+      },
+      slice(rows, limit) {
+        if (!narrow.matches) return rows.slice(0, limit);
+        pages = Math.ceil(rows.length / size);
+        const page = Number.isInteger(view.landPage) ? view.landPage : 0;
+        view.landPage = Math.max(0, Math.min(page, pages - 1));
+        const start = view.landPage * size;
+        const end = Math.min(rows.length, start + size);
+        if (total !== rows.length) {
+          total = rows.length;
+          select.textContent = "";
+          for (let n = 0; n < pages; n++) {
+            const option = document.createElement("option");
+            option.value = n;
+            option.textContent = "第 " + (n + 1) + " 页 · " + (n * size + 1) + "–" + Math.min((n + 1) * size, total);
+            select.append(option);
+          }
+        }
+        select.value = view.landPage;
+        select.parentElement.hidden = footer.hidden = pages < 2;
+        prev.disabled = !start;
+        next.disabled = end === total;
+        const counter = (view.landPage + 1) + " / " + pages;
+        nav.querySelector("span").textContent = counter;
+        footer.querySelector("span").textContent = counter;
+        summary.hidden = !total;
+        summary.firstChild.textContent = total ? "地块 " + (start + 1) + "–" + end + " / " + total : "";
+        schedule();
+        return rows.slice(start, end);
+      },
+      destroy() {
+        if (frame) cancelAnimationFrame(frame);
+        window.removeEventListener("scroll", schedule);
+        narrow.removeEventListener ? narrow.removeEventListener("change", resize) : narrow.removeListener?.(resize);
+      },
+    };
+  };
+
   // Keep selection separate from the live rotation. Commit through the same
   // input event as typing so the simulator owns validation and persistence.
   function addFormationPicker(desk, nodes) {
