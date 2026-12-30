@@ -68,7 +68,9 @@ window.northPlan.run = (toolId, { body, signal }, receive, reject) => {
       url.searchParams.set("retry", Date.now() + "-page");
       const unavailable = () =>
         fail("计算模块加载失败，请检查网络后重新规划。");
-      timer = setTimeout(unavailable, 15000);
+      // The embedded loader owns its idle deadline while the HTML streams.
+      if (!document.documentElement.hasAttribute("data-embedded"))
+        timer = setTimeout(unavailable, 15000);
       try {
         await import(url.href);
       } catch {
