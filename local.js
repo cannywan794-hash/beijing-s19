@@ -288,6 +288,10 @@ window.northArmyOutdated = (result, input) => {
     !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
+  if (result.day === 1 && !result.refined && input?.career === "store" &&
+      input.militaryCount === 2 && ["auto", "WI"].includes(input.militaryMode) && !input.localOpening &&
+      input.start < input.morning && input.goosePriority !== false && basicStore() &&
+      (result.militaryRevision ?? 0) < 9) return true;
   const basicWoodIron = () => input.militaryMode === "WI" && basicStore();
   if (result.day === 1 && !result.refined && input?.career === "store" &&
       input.militaryCount === 2 && String(input.militaryMode) === "2" &&
@@ -3557,6 +3561,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           : common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
           : common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
           : workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
+          : common?.mixed === "fixedPair" ? (freeOpening ? "返回木铁推荐" : "对比自由安排")
           : common?.mixed
           ? freeOpening ? "返回铁匠铺优先"
             : common.mixed === "quarry" ? "对比先升石工所" : "对比自由安排"
