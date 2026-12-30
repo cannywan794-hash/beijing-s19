@@ -915,6 +915,25 @@ body:before,
   padding: 0 4px;
   margin-block: -6px;
 }
+.north-land-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  gap: 5px 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--verd);
+}
+.north-land-check.is-invalid span { color: var(--cinnabar); font-weight: 700; }
+.north-land-check button.secondary {
+  font-size: 14px;
+  padding: 6px 10px;
+  min-height: 44px;
+  width: auto;
+  margin-left: auto;
+}
 .north-transfer {
   box-sizing: border-box;
   width: 92vw;

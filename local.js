@@ -252,9 +252,22 @@ function chapter11Done(input) {
   return input.reviewLandCount >= 4 ||
     [82,83,85,86,87,88,89,90,91].every(id => input.claimed?.includes(id));
 }
+function changedHarvest(input) {
+  const before = input.start < input.day3;
+  const planned = before && input.grain2 === "planned" && input.grain2Time >= input.start;
+  if (planned && input.landTime === input.start && input.grain2Time === input.start) return true;
+  // Only stone has four plots. Some old 115% rates rounded half a unit down.
+  const shifted = rows => {
+    const base = rows?.[2]?.reduce((v, n, i) => v + n * (4000 - 300 * i), 0);
+    return !!base && Math.round(base * 1.15 * 3.5) !== Math.round(base * 115 / 100 * 3.5);
+  };
+  return (planned && shifted(input.landRows)) ||
+    (input.grain3 !== "used" && shifted(before ? input.landRows3 : input.currentLandRows));
+}
 window.northArmyOutdated = (result, input) => {
   if (result.day === 2)
     return (
+      ((result.timedRevision ?? 0) < 4 && input?.career === "store" && changedHarvest(input)) ||
       ((result.timedRevision ?? 0) < 3 &&
         input?.career === "store" &&
         input.start < input.day3 &&
@@ -2529,6 +2542,29 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const goal = task.goal ? (task.pair ? " 两座均达 " : " ") + task.goal + "级" : "";
     return "第" + task.chapter + "章 · " + task.name + goal;
   }
+  function innerReceipts(route) {
+    if (day !== 2 || !route.ledgerVerified) return "";
+    const entries = route.timeline.filter(e =>
+      e.kind === "yield" && e.title.startsWith("内城达到") ||
+      e.kind === "income" && e.title === "五谷丰登");
+    if (!entries.length) return "";
+    const amount = (values, signed) => values.map(n => {
+      const value = Math.round(n);
+      return (signed && value > 0 ? "+" : "") + value.toLocaleString("zh-CN");
+    }).join(" / ");
+    const lines = entries.map(e => {
+      const rate = e.kind === "yield";
+      const label = rate ? "内城时产变化" : "五谷到账";
+      const value = amount(rate ? e.production : e.amount, rate);
+      return "<div><span>" + time(e.t) + "　" + label + "</span><strong>" +
+        value + "</strong></div>";
+    });
+    const count = entries.filter(e => e.kind === "income").length;
+    return '<details class="north-inner-rates"><summary>内城时产' +
+      (count ? " · 五谷到账 " + count + " 次" : "变化") +
+      '</summary><p>木 / 铁 / 石，按实际数量显示。时产变化从标注时间起生效，五谷一次到账。</p>' +
+      lines.join("") + "</details>";
+  }
   function taskReceipts(route) {
     if (!route.ledgerVerified || !Array.isArray(route.taskAudit) || !route.taskAudit.length)
       return "";
@@ -4069,7 +4105,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ["期末库存", e.stock],
         ["最终时产", e.finalProduction],
       ]) +
-      taskReceipts(r) +
+      innerReceipts(r) + taskReceipts(r) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r, true);
     bindReceipts(book);
@@ -4088,7 +4124,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         time(fallback.chapterAt) +
         " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
         "<small>木、铁、石结余，单位万</small>" +
-        taskReceipts(fallback) +
+        innerReceipts(fallback) + taskReceipts(fallback) +
         ledgerSteps(fallback, true);
       bindReceipts(forecast);
       panel.append(forecast);

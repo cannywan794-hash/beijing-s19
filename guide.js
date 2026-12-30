@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-1227a3b30bbf";
+  const version = "S19-cf737cb6b2ca";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1181,6 +1181,82 @@ window.northSimBackup = ({
       }
     };
   }
+  function innerLandGuide(mount, listen, nodes) {
+    const card = mount.querySelector("[data-chapter13-land]");
+    if (!card) return;
+    const groups = ["Current", "Land", "Morning"].map((key, index) => {
+      const rows = Array.from("WIS", k =>
+        [12,11,10,9].map(level => byId("c13" + key + k + level)));
+      const grid = rows[0][0].parentElement;
+      const note = document.createElement("div");
+      note.className = "north-land-check";
+      note.innerHTML = '<span role="status"></span>' + (index
+        ? '<button type="button" class="secondary">沿用当前地况</button>' : "");
+      grid.after(note);
+      nodes.push(note);
+      return { rows, fields: rows.flat(), grid, note, button: note.querySelector("button") };
+    });
+    const current = groups[0];
+    const values = group => group.fields.map(f => f.value);
+    function refresh() {
+      let issue;
+      for (const group of groups) {
+        const { rows, note, button } = group;
+        const messages = [];
+        const hidden = group.grid.closest("[hidden]");
+        for (const [i, row] of rows.entries()) {
+          const bad = row.find(f => f.validity.badInput ||
+            !Number.isInteger(Number(f.value)) || Number(f.value) < 0);
+          const total = row.reduce((n, f) => n + Number(f.value), 0);
+          const target = i === 2 ? 4 : 5;
+          if (!bad && total === target) continue;
+          const delta = total - target;
+          const message = "木铁石"[i] + "地" + (bad ? "请填非负整数" :
+            (delta > 0 ? "多 " : "缺 ") + Math.abs(delta) + " 块");
+          messages.push(message);
+          if (!hidden && !issue)
+            issue = { field: bad || row.find(f => f.validity.rangeOverflow) ||
+              row.find(f => delta > 0 ? Number(f.value) > 0 : !Number(f.value)) || row[0], message };
+        }
+        const state = note.firstChild;
+        const text = messages.join("，") || "木 5 · 铁 5 · 石 4";
+        if (state.textContent !== text) state.textContent = text;
+        note.classList.toggle("is-invalid", !!messages.length);
+        if (button) {
+          const action = group.undo ? "撤销沿用" : "沿用当前地况";
+          if (button.textContent !== action) button.textContent = action;
+          button.disabled = !group.undo && (current.note.classList.contains("is-invalid") ||
+            values(current).every((value, i) => value === group.fields[i].value));
+        }
+      }
+      return issue;
+    }
+    for (const group of groups.slice(1)) {
+      group.button.onclick = () => {
+        const next = group.undo || values(current);
+        const prior = group.undo ? null : values(group);
+        const fields = group.fields.filter((f, i) => {
+          if (f.value === next[i]) return false;
+          f.value = next[i];
+          return true;
+        });
+        for (const f of fields)
+          for (const event of ["input", "change"]) f.dispatchEvent(new Event(event, { bubbles: true }));
+        group.undo = prior;
+        refresh();
+      };
+    }
+    function changed(event) {
+      const group = groups.find(g => g.grid.contains(event.target));
+      if (!group) return;
+      group.undo = null;
+      refresh();
+    }
+    listen(card, "input", changed);
+    listen(card, "change", changed);
+    refresh();
+    return scope => scope.contains(card) ? refresh() : null;
+  }
   function addSimulationReader(head, second, submit, signal, save) {
     // 83 also marks 84. The barracks control advances through 85 and 86.
     // Use the form controls so higher levels and manual undo are preserved.
@@ -1634,6 +1710,7 @@ window.northSimBackup = ({
       output = mount.querySelector("#result,#c13Result");
     const timeIssue = (id === "chapter13" || id === "chapter1415") &&
       scheduleGuide(id === "chapter13", mount, listen, nodes);
+    const landIssue = id === "chapter13" && innerLandGuide(mount, listen, nodes);
     const head = stack.querySelector(".in-card .card-head");
     const readSimulation = head && (id === "chapter1112" || id === "chapter13") &&
       addSimulationReader(head, id === "chapter13", submit, signal, save);
@@ -2141,7 +2218,7 @@ window.northSimBackup = ({
       if (current === "规划结果" || i === labels.length - 1) return run();
       if (i === 0 && !checkResources()) return;
       if (!checkArrivalTimes(cards[i])) return;
-      const issue = timeIssue && timeIssue(cards[i]);
+      const issue = (timeIssue && timeIssue(cards[i])) || (landIssue && landIssue(cards[i]));
       if (issue) {
         reveal(issue.field);
         issue.field.setCustomValidity(issue.message);
