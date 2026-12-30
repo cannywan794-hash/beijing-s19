@@ -533,6 +533,8 @@ try {
 // tool changes get their own history entries. Back/forward already have one.
 let lastTool;
 window.localShowTool = (id, session, save) => {
+  const output = document.querySelector("#toolMount #result, #toolMount #c13Result");
+  if (output && id.startsWith("chapter")) mountComparison(output, id, session);
   window.northGuide?.(id, session, save);
   const url = new URL(location.href);
   const moved = lastTool && lastTool !== id;
@@ -618,6 +620,9 @@ window.northAdvicePlanner = (controller, root) => {
             (plan.contingencyRoute && !plan.contingencyRoute.ledgerVerified))
           return invalid();
         primary = plan;
+        // The streamed primary arrives inside a progress envelope. Keep its
+        // run identity just like a result received in the final envelope.
+        primary.requestId = message.requestId;
         // A saved copy restored before the reply must never show a spinner.
         primary.adviceState = "interrupted";
         job.kind = message.comparison;
@@ -712,9 +717,63 @@ window.northRefineError = (root, error) => {
     : "优化未完成，原方案已保留。" + (error.message || "请重试。");
   status.insertAdjacentHTML("beforeend", '<button type="button" class="pass-link" data-report="refine">反馈问题</button>');
 };
-// Keep both full ledgers in this tab, but serialize only the displayed one.
+// The session library still owns only the displayed plan. Keep at most
+// one extra ledger per chapter in tab storage, never in shared localStorage.
 const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
+const comparisonScopes = new WeakMap();
+const pendingComparison = new WeakMap();
+const comparisonBuild = typeof PLANNER_BUILD === "undefined" ? "dev" : PLANNER_BUILD;
+function mountComparison(root, tool, session) {
+  const scope = { key: "north:compare:1:" + tool, session };
+  comparisonScopes.set(root, scope);
+  // Native forms restore their view before reporting the active session.
+  const pending = pendingComparison.get(root);
+  pendingComparison.delete(root);
+  if (!pending || window.northTemporary || root.dataset.state === "stale") return;
+  const { result, input, selected, troopChecks } = pending;
+  if (!result.requestId) return;
+  const state = root.dataset.state;
+  try {
+    const cache = JSON.parse(sessionStorage.getItem(scope.key));
+    if (!cache || cache.session !== session || cache.build !== comparisonBuild ||
+        cache.request !== result.requestId || cache.input !== JSON.stringify(input)) return;
+    const other = cache.other;
+    if (!other?.local || other.day !== result.day || !other.requestId ||
+        other.requestId === result.requestId || !!other.refined === !!result.refined ||
+        !other.routes?.fastest?.ledgerVerified ||
+        Object.values(other.routes).some(route => route &&
+          (!route.ledgerVerified || !Array.isArray(route.timeline)))) return;
+    otherSearch.set(result, other);
+    scope.saved = other;
+    window.localRender(root, result, input, selected, troopChecks);
+  } catch {
+    // A blocked or damaged tab cache must never prevent opening a session.
+    if (otherSearch.delete(result)) {
+      scope.saved = null;
+      window.localRender(root, result, input, selected, troopChecks);
+    }
+  } finally {
+    if (state !== undefined) root.dataset.state = state;
+  }
+}
+function keepComparison(root, result, input, other) {
+  const scope = comparisonScopes.get(root);
+  if (!scope || !other.requestId || !result.requestId || window.northTemporary) return false;
+  // The inactive ledger is immutable until the next swap. Route selection
+  // and opening the same ledger repeatedly should not rewrite it on mobile.
+  if (scope.saved === other) return true;
+  try {
+    sessionStorage.setItem(scope.key, JSON.stringify({
+      session: scope.session, build: comparisonBuild, request: result.requestId,
+      input: JSON.stringify(input), other,
+    }));
+    scope.saved = other;
+    return true;
+  } catch {
+    return false;
+  }
+}
 const extendedDaily = new WeakSet();
 const routeControls =
   "[data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
@@ -853,6 +912,11 @@ function routeSelection(result, priority) {
 }
 window.localRender = (root, result, input, selected, troopChecks) => {
   const { day, candidates, limit } = result;
+  if (!comparisonScopes.has(root))
+    pendingComparison.set(root, { result, input, selected, troopChecks });
+  // The last chapter uses a worker sequence number that restarts on every
+  // mount. Give fresh results a durable identity, without rewriting old saves.
+  else if (day === 4 && !result.requestId) result.requestId = crypto.randomUUID();
   // A local tab replaces its own buttons and stops the native click
   // handler. Save only explicit selections, never a restore or preview.
   const saveChoice = () => root.dispatchEvent(new Event("north:choice"));
@@ -2779,7 +2843,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       next?.closest(".north-search-compare").scrollIntoView({ block: "nearest" });
     };
     const hint = document.createElement("small");
-    hint.textContent = "离开本页只保留当前方案。";
+    hint.textContent = keepComparison(root, result, input, counterpart)
+      ? "本标签页可恢复本章最近一次对照。会话只保存当前方案。"
+      : "离开本页只保留当前方案。";
     box.append(button, hint);
     hero.querySelector(".offline-note").before(box);
   }
