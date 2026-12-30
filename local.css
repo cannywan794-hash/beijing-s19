@@ -330,6 +330,51 @@
 .local-ledger .north-production {
   border-color: var(--verd);
 }
+.local-native .north-outlook {
+  scroll-margin-top: 60px;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.north-outlook h4 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+.north-outlook details {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 6px 0;
+}
+.north-outlook details[open] { padding-bottom: 10px; }
+.north-outlook summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+.north-outlook > summary,
+.north-outlook .north-targets,
+.north-outlook time {
+  color: var(--verd);
+  font-weight: 600;
+}
+.north-outlook time {
+  display: block;
+}
+.north-outlook .north-revised {
+  border-left: 3px solid var(--bronze);
+  padding-left: 10px;
+}
+.north-outlook .offline-step small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 .local-ledger .north-receipts {
   margin-top: 12px;
   color: inherit;
@@ -364,14 +409,17 @@
 .local-ledger .offline-warn {
   color: var(--cinnabar, #ad4334);
 }
+.north-outlook summary,
 .local-ledger summary {
   position: relative;
   list-style: none;
   padding-right: 28px;
 }
+.north-outlook summary::-webkit-details-marker,
 .local-ledger summary::-webkit-details-marker {
   display: none;
 }
+.north-outlook summary::after,
 .local-ledger summary::after {
   content: "";
   position: absolute;
@@ -383,6 +431,8 @@
   border-width: 0 2px 2px 0;
   transform: translateY(-70%) rotate(45deg);
 }
+.north-outlook[open] > summary::after,
+.north-outlook details[open] > summary::after,
 .local-ledger[open] > summary::after,
 .local-ledger details[open] > summary::after {
   transform: translateY(-25%) rotate(225deg);

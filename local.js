@@ -1039,6 +1039,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   }
   const dayLabel = (t) => ui.day(t, reference, day + 1);
   const dateLabel = (t) => dayLabel(t) + " " + ui.date(t).split(" ")[1];
+  const supplies = plan => Object.entries(plan.unused ?? {}).map(([key, n]) =>
+    key === "自选资源" ? key + fmt(n) + "万" : key + "×" + n).join("、") || "无";
   // Match the native comparison table's ordering, also for sub-unit ties.
   // Older saved comparisons contain totals only and remain readable.
   function manualSteps(tip, rows, original) {
@@ -1060,8 +1062,6 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       return changes.join(" · ");
     };
-    const supplies = plan => Object.entries(plan.unused ?? {}).map(([key, n]) =>
-      key === "自选资源" ? key + fmt(n) + "万" : key + "×" + n).join("、") || "无";
     for (const row of rows) {
       const { plan } = row;
       if (!plan?.visits?.length) continue;
@@ -1375,6 +1375,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const later = [];
     function append(t, title) {
       if (!(t > r.end)) return;
+      if (day === 3 && result.partial && t <= result.outlook?.after?.economy?.asOf) {
+        later.push({ t, title: title + "（仅计入午后估算）" });
+        return;
+      }
       const note = t <= comparisonAt ? "仅用于对比结算" : "未用于升级";
       later.push({ t, title: title + "（路线结束后到账，" + note + "）" });
     }
@@ -2283,18 +2287,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       plots.push(
         r.start < reference ? "第三天不新增资源地科技" : "无新增资源地科技",
       );
-    const outlook =
-      result.partial && result.outlook
-        ? [
-            result.outlook.chapter14At,
-            result.outlook.chapter15At,
-            result.outlook.techAt,
-          ].flatMap((t, i) =>
-            t >= limit && marks[i][1] === null
-              ? [marks[i][0] + " " + dateLabel(t)]
-              : [],
-          )
-        : [];
+
+    const training = day === 3 && !r.ranking ? ["road", "training"].flatMap(k => {
+      const step = events.findLast(e => e.key === k && e.kind === "cost" &&
+        !e.alignment && (r.start >= reference || e.t < reference));
+      if (!step) return [];
+      return [(k === "road" ? "道路地科技" : "精训营") + Number(step.level) +
+        "级 · " + dateLabel(step.t)];
+    }) : [];
     const points =
       day === 1
         ? firstTimeline(events)
@@ -2363,11 +2363,41 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     return `<article class="card result-hero"><div class="card-head"><h2>模拟结果</h2></div>
       <section class="goal-block economic-comparison">${comparison}</section>
       <div class="time-cards">${marks.map(([label, t]) => `<div class="time-card"><span>${label}</span><strong>${t ? dateLabel(t) : t === null ? (result.partial ? "午前达不到" : "待确认") : "已完成"}</strong>${t ? "<small data-result-date>" + ui.date(t).split(" ")[0] + "</small>" : ""}</div>`).join("")}</div>
-      ${outlook.length ? `<details class="goal-block"><summary>午后估算</summary><p>${outlook.join("，")}</p><p class="hint">仅按已填补给推算，未计入午后新增补给。请按实领情况重新规划。</p></details>` : ""}
+      ${result.partial ? afternoonDetails(r, marks) : ""}
       ${!r.ranking && limit && r.chapterAt > limit ? '<p class="offline-warn">预计超过' + "午前目标" + " " + ui.date(limit) + "</p>" : ""}
-      <div class="goal-block"><h3>${day === 1 && r.start >= reference ? "当前建筑等级" : (r.start >= reference ? "当前起" : title) + "升级目标"}</h3><div class="recommend">${milestones.join("")}</div>${plots.length ? '<p class="hint">资源地分配：' + plots.join("，") + "</p>" : ""}</div>${day === 1 ? palaceAdvice(r) : ""}</article>
+      <div class="goal-block"><h3>${day === 1 && r.start >= reference ? "当前建筑等级" : (r.start >= reference ? "当前起" : title) + "升级目标"}</h3><div class="recommend">${milestones.join("")}</div>${plots.length ? '<p class="hint">资源地分配：' + plots.join("，") + "</p>" : ""}${training.length ? '<p class="hint north-training-target">' + training.join("，") + "</p>" : ""}</div>${day === 1 ? palaceAdvice(r) : ""}</article>
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div><div class="alloc-grid">${allocation(r)}</div>${day === 3 ? careerReceipts(r) : ""}</article>
       <article class="card"><div class="card-head"><h2>完整时间轴</h2></div>${landNotice}<div class="timeline">${ui.timeline(points, reference, day + 1, true)}</div></article>`;
+  }
+  function afternoonDetails(morning, marks) {
+    const plan = result.outlook;
+    if (!plan) return "";
+    const targets = [plan.chapter14At, plan.chapter15At, plan.techAt].flatMap((t, i) =>
+      t >= limit && marks[i][1] === null ? [marks[i][0] + " " + dateLabel(t)] : []);
+    const { after, revised } = plan;
+    if (!after?.ledgerVerified) {
+      // Older sessions only saved estimated times.
+      return targets.length ? '<details class="goal-block"><summary>午后估算</summary><p>' +
+        targets.join("，") + '</p><p class="hint">重新规划可查看午后明细。</p></details>' : "";
+    }
+    const { initial, asOf, stock } = after.economy;
+    const land = after.timeline.filter(e => e.outer).at(-1);
+    if (land) targets.push("新增外城地全部生效 " + dateLabel(land.t));
+    const compare = revised ?
+      '<p class="north-revised">按预计的八、九级地数量从头重算。以下从重算后的库存接续。</p>' +
+      '<p>原库存　' + vec(morning.economy.stock) + ' 万<br>重算后　' + vec(initial.stock) +
+      ' 万</p><details class="north-replay"><summary>查看重算的午前步骤</summary>' +
+      ledgerSteps(revised) + '</details>' :
+      '<p>起始库存　' + vec(initial.stock) + ' 万</p>';
+    return '<details class="goal-block north-outlook"><summary>午后估算 · ' +
+      dateLabel(asOf) + ' 全部达标</summary>' +
+      (targets.length ? '<p class="north-targets">' + targets.join("<br>") + '</p>' : "") +
+      '<p class="hint">午后收支不计入午前账本。未填写的后续每日补给不自动计入。</p>' +
+      '<h4>' + time(after.start) + ' · 木 / 铁 / 石</h4>' + compare +
+      '<p>起始时产　' + vec(initial.production) + ' 万</p>' +
+      '<h4>午后步骤</h4>' + ledgerSteps(after) +
+      '<p>' + time(asOf) + ' 预计结余<br>' + vec(stock) + ' 万</p>' +
+      '<p>未用补给　' + esc(supplies(after.economy)) + '</p></details>';
   }
   function taskReceipts(route) {
     if (!route.ledgerVerified || !Array.isArray(route.taskAudit) || !route.taskAudit.length)
