@@ -275,7 +275,7 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision ||
-      (input.outerMode !== "manual" && result.reviewRevision < 3);
+      (input.outerMode !== "manual" && result.reviewRevision < (input.boxes?.some(Boolean) ? 4 : 3));
   if (result.day === 1 && ["craft", "doctor", "army", "runner"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
@@ -669,10 +669,28 @@ window.northRefineProgress = ({ toolId, progress }) => {
     status.before(meter);
   }
   const bar = meter.querySelector("progress");
+  const label = meter.querySelector("span");
+  if (progress.phase === "review") {
+    // A split can represent many upgrade orders. Show group progress
+    // separately from the final comparison of replayed candidates.
+    const { group, groups } = progress;
+    label.textContent = "推演升级顺序";
+    bar.setAttribute("aria-label", "补给分配推演进度");
+    bar.max = groups;
+    bar.value = group - 1 + iteration / total;
+    meter.querySelector("b").textContent = "第 " + group + " / " + groups + " 组";
+    status.textContent = "已推演 " + Number(progress.evaluated).toLocaleString("en-US") +
+      " 条可行路线，当前仍显示原方案。";
+    return;
+  }
   if (progress.phase === "daily") {
-    meter.querySelector("span").textContent = "比较跨日军屯";
+    label.textContent = "比较跨日军屯";
     bar.setAttribute("aria-label", "跨日军屯比较进度");
     status.textContent = "正在按每天剩余次数调整军屯，当前仍显示原方案。";
+  } else if (label.textContent !== "比较候选方案") {
+    label.textContent = "比较候选方案";
+    bar.setAttribute("aria-label", "候选方案比较进度");
+    status.textContent = "正在比较各组入选方案，当前仍显示原方案。";
   }
   bar.max = total;
   bar.value = iteration;
@@ -2014,6 +2032,15 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     return route.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"))
       .map(e => "木铁石"[e.production.findIndex(n => n > 0)]).filter(Boolean);
   }
+  function reviewSupply(route, pool, compact = false) {
+    const counts = [0, 0, 0];
+    for (const e of route.timeline)
+      if (e.pool === pool) counts[e.resource] += e.count;
+    const left = route.economy.unused[pool] ?? 0;
+    const parts = counts.map((n, i) => n ? "木铁石"[i] + n : "").filter(Boolean);
+    if (compact) return [...parts, ...(left ? ["余" + left] : [])].join("\n");
+    return (parts.join("、") || "未使用") + (left ? "，保留 " + left : "");
+  }
   function plotGroups(names) {
     const groups = [];
     for (const name of names) {
@@ -2595,6 +2622,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         for (const value of [left, right]) {
           const field = document.createElement("span");
           if (title === "结余资源") field.className = "north-balance";
+          if (["屯田", "紫箱", "蓝箱"].includes(title)) field.className = "north-split-counts";
           field.textContent = value;
           grid.append(field);
         }
@@ -2619,15 +2647,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const describeArmy = counts =>
           counts?.map((n, i) => n ? "木铁石"[i] + n : "").join("");
         if (day === 1 && input.reviewLandCount === 4) {
-          const harvest = route => {
-            const counts = [0, 0, 0];
-            for (const e of route.timeline)
-              if (e.pool === "屯田") counts[e.resource] += e.count;
-            const left = route.economy.unused["屯田"];
-            return describeArmy(counts) + (left ? "余" + left : "");
-          };
-          const before = harvest(a), after = harvest(b);
-          if (before !== after) line("屯田", before, after);
+          for (const pool of ["屯田", "紫箱", "蓝箱"]) {
+            const before = reviewSupply(a, pool, true), after = reviewSupply(b, pool, true);
+            if (before !== after) line(pool, before, after);
+          }
           const old = compactPlots(plotSequence(a)), next = compactPlots(plotSequence(b));
           if (old !== next) line("后5块", old, next);
         }
@@ -3020,9 +3043,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     }
     if (day === 1 && hero && !r.completeReview) {
       if (input.reviewLandCount === 4 || result.barracksReview) {
-        const spent = [0, 0, 0], plots = plotSequence(r);
-        for (const event of r.timeline)
-          if (event.pool === "屯田") spent[event.resource] += event.count;
+        const plots = plotSequence(r);
         const summary = document.createElement("section");
         summary.className = "north-review-plots";
         const title = document.createElement("strong");
@@ -3043,12 +3064,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           batch("第 11 章", plots.slice(0, 4));
           batch("第 12 章", plots.slice(4));
         } else batch("新增顺序", plots);
-        const harvest = document.createElement("span");
-        const used = spent.map((n, i) => n ? "木铁石"[i] + n : "").filter(Boolean);
-        const left = r.economy.unused["屯田"] || 0;
-        harvest.textContent = "屯田　" + (used.join("、") || "未使用") +
-          (left ? "，保留 " + left + " 次" : "");
-        summary.append(harvest);
+        for (const pool of ["屯田", "紫箱", "蓝箱"]) {
+          const text = reviewSupply(r, pool);
+          if (pool !== "屯田" && text === "未使用") continue;
+          const row = document.createElement("span");
+          row.textContent = pool + "　" + text + (pool === "屯田" && text.includes("保留") ? " 次" : "");
+          summary.append(row);
+        }
         hero.querySelector(".time-cards")?.after(summary);
         const landEvents = r.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"));
         if (landEvents.length && landEvents.every(e => e.rate?.length === 3)) {
@@ -3649,12 +3671,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         (result.reviewSearch
           ? '<small class="north-review-search">两种作息共推演 ' +
             Number(result.reviewSearch.count).toLocaleString("en-US") + ' 条可行路线' +
-            (result.reviewSearch.splits > 1 ? '，含 ' + Number(result.reviewSearch.splits) + ' 种屯田分配' : '') +
-            (result.reviewSearch.military > 1 ? '、' + Number(result.reviewSearch.military) + ' 种军屯组合' : '') +
+            (result.reviewSearch.military > 1 ? '，涵盖 ' + Number(result.reviewSearch.military) + ' 种军屯组合' : '') +
+            (input.boxes?.some(Boolean) ? '。已按整箱' + (input.farmCount ? '和屯田次数' : '') + '分配资源' :
+              result.reviewSearch.splits > 1 ? '，比较了 ' + Number(result.reviewSearch.splits) + ' 种屯田分配' : '') +
             '。</small>'
           : result.canSearchReview && !counterpart
           ? '<small class="north-review-search">继续优化会逐一比较木、铁、石的升级顺序' +
-            (input.farmCount ? '和剩余屯田的分配' : '') + '。</small>'
+            (input.boxes?.some(Boolean) ? '，同时比较整箱' + (input.farmCount ? '和屯田' : '') + '分配' :
+              input.farmCount ? '和剩余屯田的分配' : '') + '。</small>'
           : "") +
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking

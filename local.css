@@ -286,6 +286,10 @@
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
 }
+.north-search-values .north-split-counts {
+  white-space: pre-line;
+  line-height: 1.4;
+}
 .north-search-values span:nth-child(3n+1) {
   text-align: left;
 }
