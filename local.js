@@ -46,16 +46,19 @@ const openingLabels = {
   lateMill: "石工所优先，磨坊最后",
   research: "先升多谋、勇武、神速",
   square: "晚升石工，早学方圆阵",
+  squareTimber: "方圆阵后优先升满木工所",
   wood: "晚升石工，早升木工",
 };
-function openingTrialPanel(root, trials, orders, time) {
+function openingTrialPanel(root, trials, orders, time, automatic) {
   const { day, rest } = trials;
   if (!day?.length || !rest?.length) return;
   const panel = document.createElement("details");
   panel.className = "north-opening-trial";
   panel.innerHTML =
     '<summary>首晚试算 · ' + day.length * rest.length + ' 种组合</summary>' +
-    '<div class="north-orders"><p>默认先看较早过章的顺序。试算不会改动当前路线。</p>' +
+    '<div class="north-orders"><p>' +
+    (automatic ? '可预览两种作息的升级顺序。' : orders ? '默认预览指定顺序。' : '默认先看较早过章的顺序。') +
+    '试算不会改动当前路线。</p>' +
     '<label>最高收益与最速过章<select data-trial-day></select></label>' +
     '<label>拒绝熬夜<select data-trial-rest></select></label>' +
     '<label>拒绝熬夜 · 前四块外城地<select data-trial-wood></select></label>' +
@@ -64,7 +67,8 @@ function openingTrialPanel(root, trials, orders, time) {
   const [normal, night, plot] = panel.querySelectorAll("select");
   const grid = panel.querySelector(".north-trial-grid");
   const apply = panel.querySelector("button");
-  for (const [select, rows, current] of [[normal, day, orders?.day], [night, rest, orders?.rest]]) {
+  const selected = orders ?? automatic;
+  for (const [select, rows, current] of [[normal, day, selected?.day], [night, rest, selected?.rest]]) {
     for (const key of new Set(rows.map(row => row.order)))
       select.add(new Option(openingLabels[key], key, false, key === current));
   }
@@ -78,6 +82,11 @@ function openingTrialPanel(root, trials, orders, time) {
     const i = day.findIndex(r => r.order === normal.value);
     const j = rest.findIndex(r => r.order === night.value && r.wood === Number(plot.value));
     const a = day[i], b = rest[j];
+    for (const button of panel.querySelectorAll("[data-trial-preset]")) {
+      const current = button.dataset.trialDay === a.order && button.dataset.trialPreset === b.order &&
+        Number(button.dataset.trialWood) === b.wood;
+      button.setAttribute("aria-pressed", String(current));
+    }
     grid.textContent = "";
     const row = (...cells) => {
       for (const value of cells) {
@@ -99,7 +108,34 @@ function openingTrialPanel(root, trials, orders, time) {
     apply.disabled = orders?.day === a.order && orders?.rest === b.order && orders.wood === b.wood;
     apply.textContent = apply.disabled ? "已采用这组安排" : "按这组安排重新规划";
   }
-  plots(orders?.rest === night.value ? orders.wood : rest[0].wood);
+  plots(selected?.rest === night.value ? selected.wood : rest[0].wood);
+  if (automatic) {
+    const shortcuts = document.createElement("div");
+    shortcuts.className = "north-trial-shortcuts";
+    function shortcut(name, choice) {
+      const target = rest.find(r => r.order === choice.rest && r.wood === choice.wood);
+      if (!target || !day.some(r => r.order === choice.day)) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.trialPreset = choice.rest;
+      button.dataset.trialDay = choice.day;
+      button.dataset.trialWood = choice.wood;
+      button.textContent = name;
+      button.onclick = () => {
+        if (root.dataset.state === "stale" || !root.contains(panel)) return;
+        normal.value = choice.day;
+        night.value = choice.rest;
+        plots(choice.wood);
+        preview();
+      };
+      shortcuts.append(button);
+    }
+    shortcut("自动安排", automatic);
+    shortcut("科技优先", { day: "research", rest: "research", wood: 0 });
+    if (automatic.rest !== "batch")
+      shortcut("分批升级", { day: "batch", rest: "batch", wood: 0 });
+    normal.closest("label").before(shortcuts);
+  }
   preview();
   panel.oninput = e => e.stopPropagation();
   panel.onchange = e => {
@@ -124,7 +160,7 @@ window.northOpeningFields = () => {
   return '<details id="northOpening" class="compact-details" hidden>' +
     '<summary>首晚安排<small>自动安排</small></summary><div class="north-orders">' +
     field("openingDay", "最高收益与最速过章", ["auto","forge","batch","quarry","lateMill","research"]) +
-    field("openingRest", "拒绝熬夜", ["auto","forge","quarry","research","square","wood"]) +
+    field("openingRest", "拒绝熬夜", ["auto","forge","batch","quarry","research","square","squareTimber","wood"]) +
     '<div id="openingPlot" hidden><label for="openingWood">拒绝熬夜 · 前四块外城地</label>' +
     '<select id="openingWood"><option value="0">四块石料</option>' +
     [1,2,3,4].map(n => '<option value="' + n + '">第 ' + n + ' 块木材，其余石料</option>').join("") +
@@ -247,7 +283,7 @@ window.northArmyOutdated = (result, input) => {
       ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
       input.start < input.morning && input.levels?.palace < 7)
     return (result.militaryRevision ?? 0) < 4 ||
-      (!result.refined && basicWoodIron() && (result.militaryRevision ?? 0) < 5);
+      (!result.refined && basicWoodIron() && (result.militaryRevision ?? 0) < 6);
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
@@ -634,7 +670,7 @@ const refiningFrom = new WeakMap();
 const otherSearch = new WeakMap();
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], .north-mill button, .north-mill input";
+  "[data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -2633,7 +2669,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     hero.querySelector(".offline-note").before(box);
   }
   const trial = day === 1 && result.openingTrials &&
-    openingTrialPanel(root, result.openingTrials, result.openingOrders, time);
+    openingTrialPanel(root, result.openingTrials, result.openingOrders, time,
+      !freeOpening && result.openingComparison?.orders);
   const write = (key) => {
     const preview = day === 2 && key === "investment" &&
       (result.previewPlan === "preview" ? result.advice :
@@ -3146,6 +3183,20 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
+    } else if (opening?.[id] && result.openingComparison?.mixed === "batch") {
+      const { orders, at, delta } = result.openingComparison;
+      const other = freeOpening ? result.routes[id] : opening[id];
+      const gain = Math.round(delta ? delta[id] * (freeOpening ? -1 : 1)
+        : other.comparisonExact - r.comparisonExact);
+      const balance = gain ? (gain > 0 ? "多 " : "少 ") +
+        Math.abs(gain).toLocaleString("zh-CN") + " 资源" : "结余相同";
+      const order = id === "rest" ? orders.rest : orders.day;
+      const title = freeOpening ? "自由安排" : openingLabels[order];
+      routeSwitch("data-opening-toggle", "useFreeOpening",
+        freeOpening ? "返回分批升级" : "对比自由安排",
+        "按" + dateLabel(at) + " 结算，切换后" + balance + "。三条路线一起切换，军屯仍是木＋铁。",
+        title, [["第11章", r.chapter11At, other.chapter11At], ["第12章", r.chapter12At, other.chapter12At],
+          ["外城完成", r.end, other.end]]);
     } else if (opening?.[id] && ["research", "researchFree", "researchOption"].includes(result.openingComparison?.mixed)) {
       const { mixed, at, delta } = result.openingComparison;
       const primaryResearch = mixed !== "researchOption";
