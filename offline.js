@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "B66lvlWF95zmXdCXVYQxZn2fYuclPouvQ2VWzDrH73A="], ["opening.html", "6A9eKjX2lyo31trkAvQWsSXkV1GUR1BwbLMWVRThwOY="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=1514d04155b3", "FRTQQVWzhDHAJsSdCrEJvgGmTnNJinaeqV5FI67fKlE="], ["assets/browser-plan.js?v=97170fb8d015", "lxcPuNAVQcMhhVWE9WwsMA2c0WzntGcm5g4UwriKJH4="], ["planner.worker.js?v=ef00db89cfa8", "7wDbic+oyqcFy8cnHteeL28ctNLgREMVd4+qMFeXnyY="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "z9wiiOfQFCj/OFCcSglvMVcfh4QLzt/BtPmbDW8B3Yo="]];
+var define_MANIFEST_default = [["index.html", "B66lvlWF95zmXdCXVYQxZn2fYuclPouvQ2VWzDrH73A="], ["opening.html", "uex7MHIzr6+5ZmpCK9Lq9PWuVxJcY+Nq5hjUftMTIGo="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=d15e79bb559a", "0V55u1WalYPIaSqp3gwWXyvo6XxzOW3cfX80wuuw9Ow="], ["assets/browser-plan.js?v=4efd468a2683", "Tv1GiiaDPu7WWRRj3Q9XHemdvBi/i9h/tT8i5z60m7s="], ["planner.worker.js?v=ef00db89cfa8", "7wDbic+oyqcFy8cnHteeL28ctNLgREMVd4+qMFeXnyY="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "z9wiiOfQFCj/OFCcSglvMVcfh4QLzt/BtPmbDW8B3Yo="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "dc8a1c0b57c9";
+const name = prefix + "306991a29f4f";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -72,9 +72,18 @@ self.addEventListener("activate", (event) => {
     (async () => {
       await self.clients.claim();
       const keys = await caches.keys();
-      await Promise.all(
-        keys.filter((key) => key.startsWith(prefix) && key !== name).map((key) => caches.delete(key))
-      );
+      const old = keys.filter((key) => key.startsWith(prefix) && key !== name);
+      await Promise.all(old.map((key) => caches.delete(key)));
+      if (!old.length || !self.clients.matchAll) return;
+      const tabs = await self.clients.matchAll({ type: "window" }).catch(() => []);
+      for (const tab of tabs) {
+        const page = tab.url.split(/[?#]/)[0];
+        if (page !== scope + "mobile.html" && page !== scope + "opening.html") continue;
+        try {
+          tab.postMessage({ type: "north-planner-ready", version: "5089bbe3b38f" });
+        } catch {
+        }
+      }
     })()
   );
 });

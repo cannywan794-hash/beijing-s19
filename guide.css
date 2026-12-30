@@ -2458,3 +2458,28 @@ body:before,
   -webkit-user-select: text;
   user-select: text;
 }
+
+.north-update:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--verd-soft);
+  color: var(--ink);
+  border-radius: 8px;
+}
+.north-banner .north-update { margin-top: 10px; }
+.north-update button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--north-on-verd);
+  background: var(--verd);
+}

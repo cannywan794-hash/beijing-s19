@@ -640,6 +640,7 @@ window.northSimBackup = ({
   offline.setAttribute("role", "status");
   offline.hidden = true;
   tools.append(offline);
+  const updates = window.northUpdates?.(tools);
   tools.setAttribute("aria-labelledby", "northToolTitle");
   const toolTitle = tools.querySelector("b");
   toolTitle.id = "northToolTitle";
@@ -658,6 +659,7 @@ window.northSimBackup = ({
   function openTools(stagesOnly = false) {
     updateThemeAction();
     toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
+    updates?.toggle(stagesOnly);
     feedback.hidden = stagesOnly;
     offline.hidden = stagesOnly || !offline.textContent;
     for (const link of tools.querySelectorAll("a")) {
@@ -1133,6 +1135,7 @@ window.northSimBackup = ({
     }
     // Saving a rescue copy uses the same storage that the browser blocked.
     document.documentElement.classList.toggle("north-storage-blocked", blocked);
+    updates?.mount(id, banner, save);
     if (id === "chapter1112" && byId("firstFarmOptions")) {
       const note = document.createElement("p");
       note.className = "north-morning";
