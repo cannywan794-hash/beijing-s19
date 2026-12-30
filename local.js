@@ -1345,6 +1345,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       )
       .join("");
   }
+  function priorChapters(route) {
+    if (route.innerAudit) return route.innerAudit.prior;
+    // Old saved plans did not record the opening plot levels.
+    if (!reviewing || !input.task?.prod || !Object.values(input.task).every(Boolean)) return 0;
+    return route.chapter15At === route.start &&
+      !route.timeline.some(e => e.title.startsWith("第15章内城")) ? 15 : 14;
+  }
   function dayThreeTitle(r, e) {
     const dayName = e.t < reference ? "第三天" : "第四天";
     if (e.title.startsWith("经商 · ")) return "使用" + dayName + "经商";
@@ -1360,13 +1367,16 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     // Land, grain and chapter rewards can all occur at 07:00. The ledger
     // order, rather than the shared timestamp, determines the active plots.
     const earlier = r.timeline.slice(0, r.timeline.indexOf(e));
-    const phase = earlier.some((a) => a.title.startsWith("第15章外城"))
+    const prior = priorChapters(r);
+    const phase = earlier.some(a => a.title.startsWith("第15章外城"))
       ? "第15章新增土地完成后"
-      : earlier.some((a) => a.title.startsWith("第14章外城"))
-        ? "第14章新增土地完成后"
-        : earlier.some((a) => a.title === "完成第14章")
-          ? "第15章完成前"
-          : "第14章完成前";
+      : prior >= 15 || earlier.some(a => a.title === "完成第15章")
+        ? "第15章完成后"
+        : earlier.some(a => a.title.startsWith("第14章外城"))
+          ? "第14章新增土地完成后"
+          : prior >= 14 || earlier.some(a => a.title === "完成第14章")
+            ? "第15章完成前"
+            : "第14章完成前";
     return phase + "使用五谷丰登";
   }
   function careerReceipts(r) {
@@ -2366,26 +2376,11 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         events.find((e) => e.key === "tech" && e.level === 5)?.t ??
           (r.levels.tech >= 5 ? r.start : null),
       ]);
-    if (
-      day === 3 &&
-      r.chapter14At != null &&
-      r.chapter15At != null &&
-      r.start >= reference &&
-      input.task?.prod &&
-      Object.values(input.task).every(Boolean)
-    ) {
-      marks[0][1] = undefined;
-      if (
-        ["wood", "iron", "stone", "mill"].every((k) => levels?.[k] >= 10) &&
-        !events.some(
-          (e) =>
-            e.key === "training" &&
-            e.t <= r.chapter15At &&
-            e.level === 4 &&
-            (!r.ranking || input.trainingEnabled),
-        )
-      )
-        marks[1][1] = undefined;
+    if (day === 3 && reviewing) {
+      const prior = priorChapters(r);
+      for (const mark of marks)
+        if (prior >= 14 && mark[0] === "第14章" || prior >= 15 && mark[0] === "第15章")
+          mark[1] = undefined;
     }
     const title = day === 1 ? "第一天" : "第三天";
     const goals =
@@ -2542,7 +2537,32 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const goal = task.goal ? (task.pair ? " 两座均达 " : " ") + task.goal + "级" : "";
     return "第" + task.chapter + "章 · " + task.name + goal;
   }
+  function chapterHarvests(route) {
+    const audit = route.innerAudit;
+    if (!audit || !route.ledgerVerified || (input.career ?? "store") !== "store") return "";
+    const { prior, harvests } = audit;
+    const beforeChapter = input.store4 === "now" ? 14 : input.store4 === "before15" ? 15 : 0;
+    const missed = beforeChapter && !harvests.some(h => h.t >= reference) &&
+      (prior >= beforeChapter || route.marks[beforeChapter] < reference);
+    if (!harvests.length && !missed) return "";
+    const quantity = values => values.map(n => Number(n).toLocaleString("zh-CN")).join(" / ");
+    const lines = harvests.map(({ t, levels, base, extra }) => {
+      const gain = base.map((value, i) => value + extra[i]);
+      const plots = levels[0] ? "木铁 " + Number(levels[0]) + " 级" +
+        (levels[2] ? " · 石 " + Number(levels[2]) + " 级" : " · 未增石地") : "还没有章节新增地";
+      return '<div><strong>' + (t < reference ? "第三天" : "第四天") + " " + time(t) +
+        '</strong><span>原有地块</span><b>' + quantity(base) +
+        '</b><span>章节新增地</span><small>' + plots + '</small><b>' + quantity(extra) +
+        '</b><span>本次到账</span><strong>' + quantity(gain) + '</strong></div>';
+    }).join("");
+    const skip = missed ? '<p>第 ' + beforeChapter +
+      ' 章已完成，第四天没有计入章前五谷。若仍可使用，请改选「指定时间」后重算。</p>' : "";
+    return '<details class="north-inner-rates north-chapter-harvest"><summary>五谷丰登 · 到账 ' +
+      harvests.length + ' 次</summary><p>按木 / 铁 / 石原值显示。基准地况每种 5 块，章节新增地另计。</p>' +
+      lines + skip + '</details>';
+  }
   function innerReceipts(route) {
+    if (day === 3) return chapterHarvests(route);
     if (day !== 2 || !route.ledgerVerified) return "";
     const entries = route.timeline.filter(e =>
       e.kind === "yield" && e.title.startsWith("内城达到") ||

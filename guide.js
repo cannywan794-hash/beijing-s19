@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-cf737cb6b2ca";
+  const version = "S19-dfb7289eaeee";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1181,17 +1181,21 @@ window.northSimBackup = ({
       }
     };
   }
-  function innerLandGuide(mount, listen, nodes) {
-    const card = mount.querySelector("[data-chapter13-land]");
+  function innerLandGuide(mount, listen, nodes, third) {
+    const card = third ? mount.querySelector("#storePanel")?.closest(".in-card") :
+      mount.querySelector("[data-chapter13-land]");
     if (!card) return;
-    const groups = ["Current", "Land", "Morning"].map((key, index) => {
+    const keys = third ? ["land3", "land4"] : ["c13Current", "c13Land", "c13Morning"];
+    const copy = third ? "沿用第三天地况" : "沿用当前地况";
+    const invisible = third ? "[hidden],.dynamic:not(.show)" : "[hidden]";
+    const groups = keys.map((key, index) => {
       const rows = Array.from("WIS", k =>
-        [12,11,10,9].map(level => byId("c13" + key + k + level)));
+        [12,11,10,9].map(level => byId(key + k + level)));
       const grid = rows[0][0].parentElement;
       const note = document.createElement("div");
       note.className = "north-land-check";
       note.innerHTML = '<span role="status"></span>' + (index
-        ? '<button type="button" class="secondary">沿用当前地况</button>' : "");
+        ? '<button type="button" class="secondary">' + copy + '</button>' : "");
       grid.after(note);
       nodes.push(note);
       return { rows, fields: rows.flat(), grid, note, button: note.querySelector("button") };
@@ -1203,12 +1207,12 @@ window.northSimBackup = ({
       for (const group of groups) {
         const { rows, note, button } = group;
         const messages = [];
-        const hidden = group.grid.closest("[hidden]");
+        const hidden = group.grid.closest(invisible);
         for (const [i, row] of rows.entries()) {
           const bad = row.find(f => f.validity.badInput ||
             !Number.isInteger(Number(f.value)) || Number(f.value) < 0);
           const total = row.reduce((n, f) => n + Number(f.value), 0);
-          const target = i === 2 ? 4 : 5;
+          const target = !third && i === 2 ? 4 : 5;
           if (!bad && total === target) continue;
           const delta = total - target;
           const message = "木铁石"[i] + "地" + (bad ? "请填非负整数" :
@@ -1219,11 +1223,12 @@ window.northSimBackup = ({
               row.find(f => delta > 0 ? Number(f.value) > 0 : !Number(f.value)) || row[0], message };
         }
         const state = note.firstChild;
-        const text = messages.join("，") || "木 5 · 铁 5 · 石 4";
+        const text = messages.join("，") || (third ? "木 5 · 铁 5 · 石 5" : "木 5 · 铁 5 · 石 4");
         if (state.textContent !== text) state.textContent = text;
         note.classList.toggle("is-invalid", !!messages.length);
         if (button) {
-          const action = group.undo ? "撤销沿用" : "沿用当前地况";
+          const action = group.undo ? "撤销沿用" : copy;
+          button.hidden = third && !group.undo && !!current.grid.closest(invisible);
           if (button.textContent !== action) button.textContent = action;
           button.disabled = !group.undo && (current.note.classList.contains("is-invalid") ||
             values(current).every((value, i) => value === group.fields[i].value));
@@ -1251,6 +1256,12 @@ window.northSimBackup = ({
       if (!group) return;
       group.undo = null;
       refresh();
+    }
+    if (third) {
+      const observer = new MutationObserver(refresh);
+      for (const id of ["storePanel", "land3Details"])
+        observer.observe(byId(id), { attributes: true, attributeFilter: ["class"] });
+      nodes.push({ remove: () => observer.disconnect() });
     }
     listen(card, "input", changed);
     listen(card, "change", changed);
@@ -1710,7 +1721,8 @@ window.northSimBackup = ({
       output = mount.querySelector("#result,#c13Result");
     const timeIssue = (id === "chapter13" || id === "chapter1415") &&
       scheduleGuide(id === "chapter13", mount, listen, nodes);
-    const landIssue = id === "chapter13" && innerLandGuide(mount, listen, nodes);
+    const landIssue = (id === "chapter13" || id === "chapter1415") &&
+      innerLandGuide(mount, listen, nodes, id === "chapter1415");
     const head = stack.querySelector(".in-card .card-head");
     const readSimulation = head && (id === "chapter1112" || id === "chapter13") &&
       addSimulationReader(head, id === "chapter13", submit, signal, save);

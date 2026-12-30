@@ -927,6 +927,7 @@ body:before,
   color: var(--verd);
 }
 .north-land-check.is-invalid span { color: var(--cinnabar); font-weight: 700; }
+.north-land-check button[hidden] { display: none !important; }
 .north-land-check button.secondary {
   font-size: 14px;
   padding: 6px 10px;

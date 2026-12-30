@@ -209,6 +209,10 @@
   color: var(--ink-2);
 }
 .local-ledger .north-inner-rates strong { font-size: 15px; }
+.north-chapter-harvest > div > span { margin-top: 6px; }
+.north-chapter-harvest > div > b { color: var(--ink); font-weight: 500; }
+.local-ledger .north-chapter-harvest strong:last-child { color: var(--verd); }
+.local-ledger .north-chapter-harvest small { font-size: 13px; color: var(--ink-2); }
 .north-formations {
   display: flex;
   align-items: center;
