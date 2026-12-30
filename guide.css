@@ -2924,3 +2924,52 @@ dialog.north-route-picker {
   color: var(--north-on-verd);
   background: var(--verd);
 }
+
+.north-carry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  background: var(--verd-soft);
+  color: var(--verd);
+  border-radius: 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.north-carry button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  color: var(--verd);
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--surface);
+}
+[data-state="stale"] .north-carry { display: none; }
+.north-carry-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.north-carry-preview :is(th,td) {
+  padding: 7px 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--hair);
+}
+.north-carry-preview :is(th,td):first-child { text-align: left; }
+.north-carry-preview th { background: var(--verd-soft); color: var(--verd); }
+.north-carry-preview p:first-of-type {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.north-carry-preview td small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+}

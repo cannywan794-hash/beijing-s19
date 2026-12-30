@@ -829,7 +829,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -4195,6 +4195,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       ledgerSteps(r, true);
     bindReceipts(book);
     if (!r.completeReview) panel.append(book);
+    if (day < 4)
+      window.northCarryCard?.(panel, result, r, reference,
+        preview ? "建议预览" : { yield: "最高收益", fastest: day === 2 ? "最速任务" : "最速过章",
+          rest: "拒绝熬夜", ranking: "冲榜" }[id]);
     if (adjustable) millControls(base, r, key);
     const fallback = !preview && !quick && result.contingencyRoute;
     if (

@@ -1296,6 +1296,154 @@ window.northSimBackup = ({
     refresh();
     return scope => scope.contains(card) ? refresh() : null;
   }
+  // Use the selected route's verified ledger, never its comparison wealth.
+  // Carry only numbers that have the same meaning in both chapter forms.
+  const carryStages = ["", "chapter1112", "chapter13", "chapter1415", "chapter1617"];
+  window.northCarryCard = (panel, result, route, reset, label) => {
+    const { day } = result, target = carryStages[day + 1];
+    if (!target || ![1, 2, 3].includes(day) || result.partial || result.unconfirmed || route.completeReview ||
+        !route.ledgerVerified || !Number.isFinite(route.chapterAt)) return;
+    const { asOf, stock, finalProduction } = route.economy;
+    const valid = row => Array.isArray(row) && row.length === 3 &&
+      row.every(v => Number.isFinite(v) && v >= -0.00001);
+    // A late forecast or an early pass may not belong to the next form's
+    // planning day. Do not shift the clock or guess intermediate rewards.
+    if (!valid(stock) || !valid(finalProduction) || !Number.isSafeInteger(reset) ||
+        !Number.isSafeInteger(asOf) || asOf < route.chapterAt || asOf < reset ||
+        asOf >= reset + 86400000 || asOf % 60000 || (reset + 28800000) % 86400000 !== 7 * 3600000 ||
+        reset < 0 || reset > 253402128000000 ||
+        !finalProduction.every(v => v > 0)) return;
+    const stamp = t => new Date(t + 28800000).toISOString().slice(0, 16);
+    const [date, time] = stamp(asOf).split("T");
+    const nextReset = stamp(reset + 86400000).slice(0, 10);
+    const units = row => row.map(v => String(Number((v / 10000).toFixed(4))));
+    const data = {
+      target, date, time, nextReset, label,
+      stock: units(stock), prod: units(finalProduction),
+    };
+    const bar = document.createElement("div");
+    bar.className = "north-carry";
+    const text = document.createElement("span");
+    text.textContent = date.slice(5).replace("-", "/") + " " + time + " · 期末库存和时产";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.dataset.carry = target;
+    action.textContent = "核对并带入" + stages[target][1] + " ›";
+    action.onclick = ev => {
+      ev.stopPropagation();
+      if (action.disabled || !panel.contains(action)) return;
+      panel.dispatchEvent(new CustomEvent("north:carry", { bubbles: true, detail: data }));
+    };
+    bar.append(text, action);
+    panel.append(bar);
+  };
+
+  function receiveLedger(data, mount, submit, signal, save) {
+    const { target, date, time, nextReset, label, stock, prod } = data;
+    const second = target === "chapter13", fourth = target === "chapter1617";
+    const clock = second ? "c13StartTime" : fourth ? "sClock" : "startTime";
+    const schedule = fourth
+      ? [[byId("sDay"), date === nextReset ? "5" : "4"]]
+      : [[byId(second ? "c13Day3Date" : "day4Date"), nextReset],
+         [mount.querySelector('[data-date-for="' + clock + '"]'), date]];
+    schedule.push([byId(clock), time]);
+    const resources = [];
+    for (const [i, suffix] of [..."WIS"].entries()) {
+      resources.push([byId((second ? "c13Stock" : "stock") + suffix), stock[i]]);
+      resources.push([byId((second ? "c13Prod" : "prod") + suffix), prod[i]]);
+    }
+    const fields = [...schedule, ...resources];
+    if (fields.some(([el]) => !el || !mount.contains(el))) return;
+    const initial = fields.map(([el]) => el.value);
+    const movingDay = fourth && byId("sDay").value !== schedule[0][1];
+    const existing = resources.some(([el]) => el.value !== "") || movingDay;
+    // Changing the day in chapter 16 normally clears today's military count.
+    // Don't let this shortcut remove a manual setting as a side effect.
+    const blocked = () => {
+      if (fourth && byId("sChapter").value !== "16")
+        return "当前已选第 17 章。请核对章节，不能直接带入第 16 章的起始库存。";
+      if (movingDay && Number(byId("currentArmyCount").value))
+        return "切换开服日会清空当天军屯次数。请先在表单中核对日期和军屯，再重新带入。";
+      return "";
+    };
+    const dialog = document.createElement("dialog");
+    dialog.className = "north-transfer north-carry-preview";
+    dialog.setAttribute("aria-labelledby", "northCarryTitle");
+    dialog.innerHTML =
+      '<h2 id="northCarryTitle">核对上阶段结余</h2><p></p>' +
+      '<table><thead><tr><th>资源</th><th>库存（万）</th><th>时产（万）</th></tr></thead><tbody></tbody></table>' +
+      '<p class="north-carry-note"></p><label class="north-claimed11"><input type="checkbox">替换本页时间、库存和时产</label>' +
+      '<p role="status"></p><footer><button type="button" autofocus>取消</button>' +
+      '<button type="button" class="north-next">确认填入</button></footer>';
+    dialog.querySelector("p").textContent = label + " · 北京时间" +
+      (fourth ? " · 第" + schedule[0][1] + "天" : "") + "\n" + date + " " + time;
+    const table = dialog.querySelector("tbody");
+    stock.forEach((v, i) => {
+      const row = table.insertRow();
+      row.insertCell().textContent = "木铁石"[i];
+      [v, prod[i]].forEach((value, col) => {
+        const cell = row.insertCell();
+        cell.textContent = value;
+        const old = resources[2 * i + col][0].value;
+        if (old !== "" && old !== value) {
+          const before = document.createElement("small");
+          before.textContent = "原 " + old;
+          cell.append(before);
+        }
+      });
+    });
+    const note = dialog.querySelector(".north-carry-note");
+    note.textContent = "按账本期末估算，未用补给不折入库存。只填时间、库存和时产。" +
+      (fourth ? "请另核对开服日、章节、建筑等级和剩余补给。" :
+        "下次刷新为 " + nextReset.slice(5).replace("-", "/") + " 07:00，请另核对职业、任务和剩余补给。");
+    const status = dialog.querySelector('[role="status"]');
+    const [cancel, apply] = dialog.querySelectorAll("footer button");
+    const allow = dialog.querySelector("input");
+    allow.parentElement.hidden = !existing;
+    const mismatch = blocked();
+    if (mismatch) {
+      allow.parentElement.hidden = true;
+      status.textContent = mismatch;
+    } else if (existing) status.textContent = "本页已有设置，确认替换后需要重新规划。";
+    apply.disabled = existing || !!mismatch;
+    allow.onchange = () => { apply.disabled = !!mismatch || !allow.checked; };
+    const close = () => dialog.close();
+    cancel.onclick = close;
+    signal.addEventListener("abort", close);
+    dialog.onclose = () => {
+      signal.removeEventListener("abort", close);
+      dialog.remove();
+    };
+    apply.onclick = () => {
+      if (apply.disabled || signal.aborted || mismatch || (existing && !allow.checked)) return;
+      if (submit.disabled || blocked() || fields.some(([el], i) =>
+          !mount.contains(el) || el.disabled || el.value !== initial[i])) {
+        status.textContent = "当前表单已变化，未填入。请返回上阶段重新核对。";
+        apply.disabled = true;
+        return;
+      }
+      const changes = fields.filter(([el, value]) => el.value !== value);
+      for (const [el, value] of changes) el.value = value;
+      for (const [el] of changes) {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      close();
+      const report = document.createElement("p");
+      report.className = "field-note";
+      report.setAttribute("role", "status");
+      report.textContent = save?.() === false
+        ? "已填入，未能保存。请在会话中检查保存状态。"
+        : "已带入" + label + "的预计结余。" +
+          (target === "chapter1415" && prod.some(v => Number(v) < 3)
+            ? "有时产不足 3 万，请核对第 14 章产量任务是否已领奖。"
+            : "请按实际库存、时产和剩余补给核对。");
+      mount.querySelector(".in-card .card-head").after(report);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function addSimulationReader(head, second, submit, signal, save) {
     // 83 also marks 84. The barracks control advances through 85 and 86.
     // Use the form controls so higher levels and manual undo are preserved.
@@ -2401,6 +2549,21 @@ window.northSimBackup = ({
     signal.addEventListener("abort", () => observer.disconnect());
     show(current, false);
     if (initialMount) resumeSection();
+    if (next) listen(output, "north:carry", event => {
+      if (event.detail.target !== next || planState() !== "current" || submit.disabled) return;
+      const button = stageButton(next);
+      if (!button) return;
+      changeStage(next, button);
+      if (document.documentElement.dataset.activeTool === next)
+        byId("toolMount").dispatchEvent(new CustomEvent("north:receive-ledger", {
+          detail: { session, data: event.detail },
+        }));
+    });
+    listen(mount, "north:receive-ledger", event => {
+      if (event.detail.session !== session || event.detail.data.target !== id) return;
+      show(names()[0], false);
+      receiveLedger(event.detail.data, mount, submit, signal, save);
+    });
     if (readSimulation) listen(mount, "north:read-simulation", (event) => {
       show(names()[0], false);
       readSimulation(event.detail);
