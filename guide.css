@@ -2354,3 +2354,107 @@ body:before,
   .palace-advice .stock-gap { width: 28%; }
   .palace-advice .palace-boost { font-size: 13px; }
 }
+
+/* Simulator backups must also work in browsers without a download manager. */
+.opening-simulator .history-transfer {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.opening-simulator .history-transfer button.link {
+  min-height: 44px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .opening-simulator .history-transfer {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .opening-simulator .history-transfer button.link {
+    padding: 0;
+    font-size: 14px;
+    text-align: center;
+  }
+}
+.opening-simulator dialog.north-backup {
+  box-sizing: border-box;
+  width: min(440px, 100vw - 24px);
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 12px 16px 18px;
+  border-radius: 14px;
+  margin: auto;
+  font-size: 15px;
+  overscroll-behavior: contain;
+}
+.north-backup form,
+.north-backup [role="group"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.north-backup h2 {
+  margin: 0;
+  font: 700 21px/1.3 var(--north-serif);
+}
+.opening-simulator .north-backup button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 7px;
+}
+.opening-simulator .north-backup form button {
+  font-size: 25px;
+  margin-right: -8px;
+}
+.north-backup [role="group"] {
+  margin: 10px 0 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--hair);
+  padding: 3px;
+  border-radius: 10px;
+}
+.north-backup [aria-pressed] { flex: 1; }
+.opening-simulator .north-backup [aria-pressed="true"],
+.opening-simulator .north-backup [data-action] {
+  background: var(--verd);
+  color: var(--north-on-verd);
+  font-weight: 600;
+}
+.opening-simulator .north-backup [data-action] {
+  width: 100%;
+  margin-top: 14px;
+}
+.north-backup p {
+  margin: 10px 0;
+  color: var(--ink-2);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.north-backup [role="status"]:empty { display: none; }
+.north-backup [role="status"] {
+  color: var(--verd);
+  margin: 12px 0 0;
+}
+.north-backup [role="status"][data-error] { color: var(--error); }
+.opening-simulator .north-backup textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--hair-strong);
+  border-radius: 7px;
+  padding: 10px;
+  background: var(--sunken);
+  color: var(--ink);
+  font: 16px/1.5 ui-monospace, monospace;
+  height: clamp(110px, 24vh, 230px);
+  resize: vertical;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}

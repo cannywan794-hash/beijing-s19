@@ -285,6 +285,263 @@
 
 ;
 "use strict";
+// Both transports use the simulator's own snapshot and undo stack. Keep the
+// transfer local to this mounted editor, even when another session opens.
+window.northSimBackup = ({
+  root,
+  sim,
+  snapshot,
+  inspection,
+  active,
+  commit,
+  clock,
+  report,
+  toast,
+}) => {
+  const format = "sanmou-opening-simulator";
+  const maxBytes = 5000000;
+  const find = (selector) => root.querySelector(selector);
+  const file = find("#import-file");
+  const bar = find(".history-transfer");
+  const revisions = [1, 2, 3, 4].map((n) => "opening-simulation-rules-" + n);
+  revisions.push(sim.ruleVersion);
+
+  function backup() {
+    return {
+      format,
+      version: sim.version,
+      ruleVersion: sim.ruleVersion,
+      ...snapshot(),
+    };
+  }
+  function parse(text) {
+    if (text.length > maxBytes || new Blob([text]).size > maxBytes)
+      throw Error("方案超过 5 MB");
+    let record;
+    try {
+      record = JSON.parse(text.trim());
+    } catch {
+      throw Error("请使用完整的方案 JSON");
+    }
+    if (
+      !record ||
+      typeof record !== "object" ||
+      (record.format != null && record.format !== format)
+    )
+      throw Error("不是开荒推演方案");
+    if (record.ruleVersion && !revisions.includes(record.ruleVersion))
+      throw Error("尚不支持该推演规则版本");
+    const source = record.plan ?? record;
+    const { plan, state } = sim.replay(source);
+    const raw = record.cursorTime ?? state.time;
+    if (
+      !Number.isInteger(raw) &&
+      !(typeof raw === "string" && /^\d+$/.test(raw))
+    )
+      throw Error("方案时间无效");
+    if (Number(raw) < 0) throw Error("方案时间无效");
+    const time = Math.max(Number(raw), state.time);
+    sim.advance(state, time);
+    const f = record.formation;
+    const formation =
+      typeof f === "string" &&
+      /^[1-5]{3}$/.test(f) &&
+      [...f].every((id) => state.heroes[id + "0"])
+        ? f
+        : "111";
+    return { plan, time, formation, legacy: source.schema < 4 };
+  }
+  function restore({ plan, time, formation, legacy }) {
+    const message = legacy
+      ? "已导入旧方案，可点烤鸡库存的数字填写当前剩余数量。"
+      : "已导入方案，可撤销恢复导入前的编排。";
+    commit(plan, time, message, formation);
+    toast(message);
+  }
+  // A newer file, a text transfer or an edit can supersede an in-flight read.
+  // Compare the complete plan, not only the step count (undo + branch).
+  let revision = 0;
+  const signature = () => JSON.stringify([snapshot(), inspection()]);
+  find("#import-open").onclick = () => file.click();
+  file.onchange = async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    file.value = "";
+    const id = ++revision;
+    const original = signature();
+    try {
+      if (selected.size > maxBytes) throw Error("方案文件超过 5 MB");
+      let text;
+      try {
+        text = await selected.text();
+      } catch {
+        throw Error("文件无法读取，也可以用文字备份导入");
+      }
+      if (!active() || id !== revision) return;
+      if (original !== signature() || find("dialog[open]"))
+        return report(
+          "读取期间推演已变化，已保留当前编排。需要导入时请重新选文件。",
+          true,
+        );
+      restore(parse(text));
+    } catch (error) {
+      if (active() && id === revision)
+        report("导入失败：" + error.message, true);
+    }
+  };
+
+  const open = document.createElement("button");
+  open.id = "simTextBackup";
+  open.type = "button";
+  open.className = "link";
+  open.textContent = "文字备份";
+  bar.appendChild(open);
+  const dialog = document.createElement("dialog");
+  dialog.className = "north-backup";
+  dialog.setAttribute("aria-labelledby", "simBackupTitle");
+  dialog.innerHTML = `
+    <form method="dialog"><h2 id="simBackupTitle">推演文字备份</h2>
+      <button aria-label="关闭文字备份">×</button></form>
+    <div role="group" aria-label="备份方式">
+      <button type="button" data-out>复制方案</button>
+      <button type="button" data-in>粘贴导入</button>
+    </div>
+    <p id="simBackupHint"></p>
+    <textarea aria-label="方案 JSON" aria-describedby="simBackupHint" spellcheck="false" autocomplete="off"></textarea>
+    <p role="status"></p>
+    <button type="button" data-action></button>`;
+  root.appendChild(dialog);
+  const el = (selector) => dialog.querySelector(selector);
+  const output = el("[data-out]"),
+    input = el("[data-in]");
+  const area = el("textarea"),
+    hint = el("#simBackupHint");
+  const status = el("[role=status]"),
+    action = el("[data-action]");
+  let pending,
+    original,
+    written,
+    copyId = 0;
+
+  function resetPreview() {
+    pending = null;
+    status.removeAttribute("data-error");
+    status.textContent = "";
+    action.textContent = "检查方案";
+  }
+  function show(importing) {
+    ++copyId;
+    resetPreview();
+    output.setAttribute("aria-pressed", String(!importing));
+    input.setAttribute("aria-pressed", String(importing));
+    area.readOnly = !importing;
+    area.value = importing ? written : JSON.stringify(backup());
+    area.placeholder = importing ? "在这里粘贴完整的 JSON" : "";
+    if (importing) {
+      hint.textContent = "先检查方案，再确认导入。导入后可撤销。";
+    } else {
+      hint.textContent =
+        "备份当前完整编排、时间和出战组合。请把文字保存到备忘录。";
+      action.textContent = "复制全部文字";
+    }
+    area.scrollTop = 0;
+  }
+  function launch(warning = "") {
+    ++revision;
+    original = signature();
+    written = "";
+    show(false);
+    status.textContent = warning;
+    dialog.showModal();
+  }
+  open.onclick = () => launch();
+  output.onclick = () => {
+    if (!area.readOnly) show(false);
+  };
+  input.onclick = () => {
+    if (area.readOnly) show(true);
+    area.focus();
+  };
+  area.oninput = () => {
+    if (area.readOnly) return;
+    written = area.value;
+    resetPreview();
+  };
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    ++copyId;
+    pending = original = written = null;
+    area.value = "";
+    status.textContent = "";
+  });
+  action.onclick = async () => {
+    if (area.readOnly) {
+      const id = ++copyId;
+      try {
+        await navigator.clipboard.writeText(area.value);
+        if (id === copyId && dialog.open)
+          status.textContent = "已复制，请粘贴到备忘录保存。";
+      } catch {
+        if (id !== copyId || !dialog.open) return;
+        area.focus();
+        area.select();
+        status.textContent = "已选中全部文字，请长按复制。";
+      }
+      return;
+    }
+    try {
+      if (!pending || pending.text !== area.value) {
+        const result = parse(area.value);
+        pending = { result, text: area.value };
+        const { plan, time, formation } = result;
+        status.textContent =
+          "「" +
+          plan.name +
+          "」 · " +
+          plan.events.length +
+          " 步 · " +
+          clock(time) +
+          " · 组合 " +
+          formation +
+          "。确认后替换当前编排。";
+        action.textContent = "确认导入";
+        return;
+      }
+      if (!active() || signature() !== original)
+        throw Error("当前编排已变化，请关闭后重新导入");
+      restore(pending.result);
+      dialog.close();
+    } catch (error) {
+      resetPreview();
+      status.setAttribute("data-error", "");
+      status.textContent = "未导入：" + error.message;
+    }
+  };
+  find("#export-plan").onclick = () => {
+    try {
+      const data = backup();
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download =
+          (data.plan.name.replace(/[\\/:*?"<>|]/g, "_") || "开荒方案") +
+          ".json";
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      toast("已请求下载。若未保存，请用文字备份。");
+    } catch {
+      launch("当前浏览器无法下载文件，可复制文字保存。");
+    }
+  };
+};
+
+;
+"use strict";
 (() => {
   const byId = (id) => document.getElementById(id);
   const stages = {
