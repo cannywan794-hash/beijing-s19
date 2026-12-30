@@ -289,7 +289,10 @@ window.northArmyOutdated = (result, input) => {
         lv.forge >= 1 && lv.barracks >= 7 && lv.barracks < 10 &&
         ["might", "intelligence", "defence", "speed"].every(k => lv[k] >= 3))
       return !result.barracksReview ||
-        (input.farmCount > 0 && input.farmCount < 5 && result.barracksRevision !== 2);
+        (input.farmCount > 0 && input.farmCount < 5 && (result.barracksRevision ?? 0) < 2) ||
+        (input.outerMode !== "manual" && (result.barracksRevision ?? 0) < 3 &&
+          (!input.farmCount || Object.values(result.routes ?? {}).some(r =>
+            r?.chapter11At != null && r.chapter11At === r.chapter12At)));
   }
   if (result.day === 1 && input?.start < input?.morning && !input.reviewLandCount &&
       chapter11Done(input)) return !result.innerReviewRevision;
@@ -2537,6 +2540,22 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const goal = task.goal ? (task.pair ? " 两座均达 " : " ") + task.goal + "级" : "";
     return "第" + task.chapter + "章 · " + task.name + goal;
   }
+  function outerSchedule(route) {
+    if (day !== 1 || !route.ledgerVerified || !route.plotAudit?.length) return "";
+    const lines = route.plotAudit.map(({ slot, start, end, level, resource }, i, list) => {
+      const date = time(start).slice(0, 5);
+      const header = !i || slot === 5 || time(list[i - 1].start).slice(0, 5) !== date;
+      const until = time(end).slice(0, 5) === date ? time(end).slice(-5) : time(end);
+      const row = '<div><span>' + Number(slot) + ' · ' + "木铁石"[resource] + Number(level) +
+        '级</span><span>' + time(start).slice(-5) + ' → ' + until + '</span><b>' +
+        (end - start) / 60000 + ' 分</b></div>';
+      return (header ? '<h4>第 ' + (slot <= 4 ? 11 : 12) + ' 章 · ' + date + '</h4>' : "") + row;
+    }).join("");
+    return '<details class="north-plot-times"><summary>外城开发 · ' + route.plotAudit.length +
+      ' 块</summary><p>按开工时间计算。第二天 12:00 前每块 5 分钟，此后每块 3 分钟。</p>' +
+      '<div><span>地块</span><span>开工 → 生效</span><span>耗时</span></div>' +
+      lines + '</details>';
+  }
   function chapterHarvests(route) {
     const audit = route.innerAudit;
     if (!audit || !route.ledgerVerified || (input.career ?? "store") !== "store") return "";
@@ -3340,7 +3359,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           details.className = "north-land-rates";
           details.open = plotsOpen;
           const heading = document.createElement("summary");
-          heading.textContent = "逐块查看生效时间和时产";
+          heading.textContent = r.plotAudit?.length ? "逐块查看开工、生效和时产" : "逐块查看生效时间和时产";
           const hint = document.createElement("p");
           hint.textContent = "生效后时产 · 木 / 铁 / 石（万）";
           details.append(heading, hint);
@@ -3349,6 +3368,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             const label = document.createElement("strong");
             label.textContent = (full ? (index + 1) + ". " : "") + dateLabel(event.t) + " · " + plots[index] +
               " +" + fmt(event.production.find(n => n > 0)) + " 万";
+            const plot = r.plotAudit?.[index];
+            if (plot) {
+              const start = document.createElement("span");
+              start.className = "north-plot-start";
+              start.textContent = dateLabel(plot.start) + " 开工 · " + Number(plot.level) +
+                " 级 · " + (event.t - plot.start) / 60000 + " 分钟";
+              line.append(start);
+            }
             line.append(label, vec(event.rate));
             details.append(line);
           }
@@ -4125,7 +4152,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ["期末库存", e.stock],
         ["最终时产", e.finalProduction],
       ]) +
-      innerReceipts(r) + taskReceipts(r) +
+      outerSchedule(r) + innerReceipts(r) + taskReceipts(r) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r, true);
     bindReceipts(book);
