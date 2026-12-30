@@ -1221,6 +1221,7 @@ window.northSimBackup = ({
     }
     for (const field of mount.querySelectorAll(".mil-table select"))
       field.closest(".field").classList.add("north-military");
+    const initialMount = first;
     if (first && document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
     first = false;
@@ -1543,7 +1544,7 @@ window.northSimBackup = ({
     shortcuts.className = "north-jumps";
     shortcuts.setAttribute("aria-label", "规划结果导航");
     shortcuts.innerHTML =
-      '<button type="button" data-edit>修改参数</button><button type="button" data-timeline>时间轴</button><button type="button" data-book>资源账本</button>';
+      '<button type="button" data-edit>修改参数</button><button type="button" data-routes>结果概览</button><button type="button" data-timeline>时间轴</button><button type="button" data-book>资源账本</button>';
     pane.append(strip, actions, shortcuts, mount, foot);
     // The session drawer is collapsed on phones. Surface save failures in
     // the active form too, including a conflict with a more recent tab.
@@ -1580,30 +1581,138 @@ window.northSimBackup = ({
     const timeline = () =>
       planPanel().querySelector(".timeline, details[data-rank-timeline]");
     const ledger = () => planPanel().querySelector("details.local-ledger");
+    const picker = shortcuts.querySelector("[data-routes]");
+    const routeButtons = () => Array.from(planPanel().querySelectorAll("button[data-economic-route]"));
+    const selectedRoute = () => routeButtons().find(b => b.getAttribute("aria-pressed") === "true");
     function syncJumps() {
       shortcuts.hidden = all || current !== "规划结果";
       if (shortcuts.hidden) return;
       shortcuts.querySelector("[data-timeline]").hidden = !timeline();
       shortcuts.querySelector("[data-book]").hidden = !ledger();
+      const label = selectedRoute()?.textContent.trim();
+      const active = !!label && planState() === "current";
+      // A workspace observer updates the original buttons on child changes.
+      // Avoid feeding it a fresh text node each time we read those buttons.
+      const text = active ? label : "结果概览";
+      if (picker.textContent !== text || picker.hasAttribute("aria-haspopup") !== active ||
+          !picker.hasAttribute("aria-label")) {
+        picker.textContent = text;
+        picker.setAttribute("aria-label", active ? "切换路线，当前为" + label : "返回结果概览");
+        if (active) picker.setAttribute("aria-haspopup", "dialog");
+        else picker.removeAttribute("aria-haspopup");
+      }
+    }
+    function sectionNode(section) {
+      if (section === "book") return ledger();
+      if (section === "fallback") return planPanel().querySelectorAll("details.local-ledger")[1];
+      if (section === "timeline") return timeline();
+    }
+    function visibleSection() {
+      // A touch on a sticky control can shift the document just before the
+      // click. Use the section being read below it, not the last line above.
+      const edge = shortcuts.getBoundingClientRect().bottom + Math.min(144, innerHeight / 4);
+      for (const section of ["fallback", "book", "timeline"]) {
+        const node = sectionNode(section);
+        if (!node || (node.tagName === "DETAILS" && !node.open)) continue;
+        const block = node.tagName === "DETAILS" ? node : node.closest("article") || node;
+        const box = block.getBoundingClientRect();
+        if (box.top <= edge && box.bottom > edge) return section;
+      }
+      return "overview";
+    }
+    function jumpTo(section, focus = true) {
+      const target = sectionNode(section) || strip;
+      const collapsible = target.tagName === "DETAILS";
+      if (collapsible) target.open = true;
+      const heading = collapsible
+        ? target.querySelector("summary")
+        : target !== strip && target.closest("article")?.querySelector("h2");
+      const destination = heading || target;
+      if (focus) {
+        if (!collapsible) destination.tabIndex = -1;
+        destination.focus({ preventScroll: true });
+      }
+      destination.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    function chooseRoute() {
+      if (!picker.hasAttribute("aria-haspopup")) return jumpTo("overview");
+      const section = visibleSection();
+      const dialog = document.createElement("dialog");
+      dialog.className = "north-route-picker";
+      dialog.setAttribute("aria-labelledby", "northRouteTitle");
+      dialog.innerHTML = '<header><h2 id="northRouteTitle">切换路线</h2>' +
+        '<button type="button" aria-label="关闭路线选择">×</button></header>' +
+        '<div></div><button type="button" data-overview>返回结果概览</button>';
+      const close = () => dialog.close();
+      dialog.querySelector("header button").onclick = close;
+      dialog.querySelector("[data-overview]").onclick = () => {
+        close();
+        jumpTo("overview");
+      };
+      const selected = selectedRoute();
+      for (const control of routeButtons()) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.disabled = control.disabled;
+        option.textContent = control.textContent;
+        option.setAttribute("aria-pressed", String(control === selected));
+        option.onclick = () => {
+          close();
+          // Use the live button so all chapters retain their own validation,
+          // route persistence, suggestion state and ranking behavior.
+          if (planState() !== "current" || !control.isConnected || control.disabled) return;
+          if (control !== selectedRoute()) control.click();
+          jumpTo(section);
+        };
+        dialog.querySelector("div").append(option);
+      }
+      signal.addEventListener("abort", close);
+      dialog.onclose = () => {
+        signal.removeEventListener("abort", close);
+        dialog.remove();
+      };
+      document.body.append(dialog);
+      dialog.showModal();
     }
     shortcuts.onclick = (event) => {
       const button = event.target.closest("button");
       if (!button) return;
       if (button.hasAttribute("data-edit"))
         return show(renderedState === "stale" ? previousStep : names()[0]);
-      const book = button.hasAttribute("data-book");
-      const target = book ? ledger() : timeline();
-      if (!target) return;
-      const collapsible = target.tagName === "DETAILS";
-      if (collapsible) target.open = true;
-      const heading = collapsible
-        ? target.querySelector("summary")
-        : target.closest("article")?.querySelector("h2");
-      const destination = heading || target;
-      if (!collapsible) destination.tabIndex = -1;
-      destination.focus({ preventScroll: true });
-      destination.scrollIntoView({ block: "start", behavior: "instant" });
+      if (button === picker) return chooseRoute();
+      jumpTo(button.hasAttribute("data-book") ? "book" : "timeline");
     };
+    // A browser can restore the old pixel position before the closed ledger
+    // is tall enough. Reopen the last visible section only in this tab.
+    const sectionKey = "north:result-section:1";
+    listen(window, "pagehide", () => {
+      try {
+        sessionStorage.removeItem(sectionKey);
+        if (!compact.matches || shortcuts.hidden || planState() !== "current") return;
+        const section = visibleSection();
+        if (section === "overview") return;
+        sessionStorage.setItem(sectionKey, JSON.stringify({
+          key, section, route: selectedRoute()?.dataset.economicRoute,
+        }));
+      } catch {}
+    });
+    function resumeSection() {
+      let saved;
+      try {
+        saved = JSON.parse(sessionStorage.getItem(sectionKey));
+        sessionStorage.removeItem(sectionKey);
+      } catch { return; }
+      if (!saved || saved.key !== key || !compact.matches || shortcuts.hidden ||
+          performance.getEntriesByType?.("navigation")?.[0]?.type !== "reload") return;
+      const valid = () => !signal.aborted && !shortcuts.hidden && planState() === "current" &&
+        selectedRoute()?.dataset.economicRoute === saved.route && sectionNode(saved.section);
+      const node = valid();
+      if (!node) return;
+      if (node.tagName === "DETAILS") node.open = true;
+      requestAnimationFrame(() => {
+        if (node === valid()) jumpTo(saved.section, false);
+      });
+    }
     const persist = () => {
       try {
         (window.northTemporary || localStorage).setItem(
@@ -2012,6 +2121,7 @@ window.northSimBackup = ({
     });
     signal.addEventListener("abort", () => observer.disconnect());
     show(current, false);
+    if (initialMount) resumeSection();
     if (readSimulation) listen(mount, "north:read-simulation", (event) => {
       show(names()[0], false);
       readSimulation(event.detail);
