@@ -548,7 +548,7 @@ window.northSimBackup = ({
     "opening-simulator": [
       "落地推演",
       "第 1—13 章",
-      "先设初始状态，再填出战组合，点土地推演。",
+      "先设初始状态，再点「编队」选人，点土地推演。",
       "chapter1112",
     ],
     chapter1112: [
@@ -754,6 +754,97 @@ window.northSimBackup = ({
       byId("sessionClose").click();
     else byId("sessionOpen").click();
   };
+  // Keep selection separate from the live rotation. Commit through the same
+  // input event as typing so the simulator owns validation and persistence.
+  function addFormationPicker(desk, nodes) {
+    const field = desk.querySelector("#formation");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "north-pick-team";
+    trigger.textContent = "编队";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    field.closest("label").after(trigger);
+    const dialog = document.createElement("dialog");
+    dialog.className = "north-formation";
+    dialog.setAttribute("aria-labelledby", "northFormationTitle");
+    dialog.innerHTML = `
+      <h2 id="northFormationTitle">选择出战队伍</h2>
+      <p class="north-formation-help"></p>
+      <button type="button" data-second hidden>＋ 添加二队</button>
+      <div class="north-slots"></div>
+      <p class="north-lineup" role="status"></p>
+      <footer><button type="button">取消</button>
+        <button type="button" data-apply>确认编队</button></footer>`;
+    desk.after(dialog);
+    nodes.push(trigger, dialog);
+    const slots = dialog.querySelector(".north-slots");
+    const summary = dialog.querySelector(".north-lineup");
+    const teams = () => Array.from(desk.querySelectorAll("[data-jump-team]"),
+      el => el.dataset.jumpTeam);
+    const locked = () => field.disabled || !!desk.closest('[data-inspecting="true"]');
+    let draft;
+    function update() {
+      for (const button of slots.querySelectorAll("button")) {
+        const { team, slot } = button.dataset;
+        const active = slot === "all" ? draft.every(n => n === team) : draft[slot] === team;
+        button.setAttribute("aria-pressed", String(active));
+      }
+      const counts = teams().map(team => {
+        const count = draft.filter(n => n === team).length;
+        return count ? "一二三四五"[team - 1] + "队 " + count + " 人" : "";
+      });
+      summary.textContent = draft.join("") + "　" + counts.filter(Boolean).join(" · ");
+    }
+    trigger.onclick = () => {
+      const available = teams();
+      if (locked() || !available.length) return;
+      draft = [0, 1, 2].map(i => available.includes(field.value[i]) ? field.value[i] : available[0]);
+      slots.textContent = "";
+      const single = available.length === 1;
+      for (const slot of single ? [] : ["all", "0", "1", "2"]) {
+        const row = document.createElement("div");
+        const label = slot === "all" ? "整队" : "名额 " + (Number(slot) + 1);
+        row.setAttribute("role", "group");
+        row.setAttribute("aria-label", label);
+        row.textContent = label;
+        for (const team of available) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.slot = slot;
+          button.dataset.team = team;
+          button.textContent = team;
+          button.setAttribute("aria-label", label + "选" + "一二三四五"[team - 1] + "队");
+          button.onclick = () => {
+            if (slot === "all") draft.fill(team);
+            else draft[slot] = team;
+            update();
+          };
+          row.append(button);
+        }
+        slots.append(row);
+      }
+      dialog.querySelector("[data-second]").hidden = !single;
+      dialog.querySelector(".north-formation-help").textContent = single
+        ? "当前由一队三人出战。添加二队后，就可以从两队中选人混编。"
+        : "每个名额选一个队号，也可以整队出战。队内武将按顺序轮换。";
+      update();
+      dialog.showModal();
+    };
+    dialog.querySelector("footer button").onclick = () => dialog.close();
+    dialog.querySelector("[data-second]").onclick = () => {
+      dialog.close();
+      if (!locked()) byId("teams").querySelector('[data-add-team="2"]')?.click();
+    };
+    dialog.querySelector("[data-apply]").onclick = () => {
+      dialog.close();
+      const available = teams();
+      const value = draft.join("");
+      if (locked() || !draft.every(team => available.includes(team)) || field.value === value) return;
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+  }
+
   // Replay only on request. The simulator and planner have separate sessions,
   // and inspecting an earlier battle does not replace the saved plan.
   function simulationLibrary() {
@@ -1312,6 +1403,7 @@ window.northSimBackup = ({
     }
     if (id === "opening-simulator") {
       const desk = mount.querySelector(".sim-console");
+      addFormationPicker(desk, nodes);
       const jumps = document.createElement("nav");
       jumps.className = "north-sim-jumps";
       jumps.setAttribute("aria-label", "推演快捷导航");
