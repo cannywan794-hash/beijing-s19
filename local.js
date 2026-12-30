@@ -881,6 +881,10 @@ window.northRankSeed = function (input, previous, result) {
   } };
 };
 
+function preferredHarvest(result, id) {
+  const paired = result.openingComparison?.paired?.[id];
+  return paired && result.usePairedHarvest?.[id] ? paired : result.routes[id];
+}
 function routeSelection(result, priority) {
   const { day } = result;
   const earlyPair = day === 3 && result.fasterAlignment;
@@ -916,6 +920,8 @@ function routeSelection(result, priority) {
     ...(useInvestment ? improved : {}),
     ...(stone ? stone.routes : {}),
   };
+  if (opening && !freeOpening && result.openingComparison?.paired)
+    for (const id of Object.keys(routes)) routes[id] = preferredHarvest(result, id);
   if (quick)
     for (const id of ["yield", "rest"]) {
       if (quick[id]) routes[id] = { ...routes[id], ...quick[id] };
@@ -2511,26 +2517,63 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       '<p>' + time(asOf) + ' 预计结余<br>' + vec(stock) + ' 万</p>' +
       '<p>未用补给　' + esc(supplies(after.economy)) + '</p></details>';
   }
+  function taskLabel(task) {
+    const goal = task.goal ? (task.pair ? " 两座均达 " : " ") + task.goal + "级" : "";
+    return "第" + task.chapter + "章 · " + task.name + goal;
+  }
   function taskReceipts(route) {
     if (!route.ledgerVerified || !Array.isArray(route.taskAudit) || !route.taskAudit.length)
       return "";
     const tasks = route.taskAudit;
-    const posted = tasks.filter(task => Number.isFinite(task.at));
+    const posted = tasks.filter(task => Number.isFinite(task.at) && task.amount.some(Boolean));
     const total = [0, 1, 2].map(i => posted.reduce((n, task) => n + task.amount[i], 0));
-    const lines = tasks.map(task => {
-      const status = task.previous ? "期初已领" :
-        Number.isFinite(task.at) ? time(task.at) + " 入账" : "未计入";
-      return '<li><b>第' + esc(task.chapter) + '章 · ' + esc(task.name) +
-        ' ' + esc(task.goal) + '级</b><span>' + status + '</span><small>' +
-        vec(task.amount) + ' 万</small></li>';
+    const lines = tasks.map((task, i) => {
+      const funded = task.amount.some(Boolean);
+      const received = Number.isFinite(task.at);
+      const status = task.previous ? (funded ? "期初已领" : "期初已完成") :
+        received ? time(task.at) + (funded ? " 入账" : " 完成") : "未计入";
+      const label = esc(taskLabel(task));
+      const link = received ? '<button type="button" data-receipt-link="' + i +
+        '" aria-label="查看' + label + '流水">查流水</button>' : "";
+      return '<li><b>' + label + '</b><span>' + status + '</span><small>' +
+        (task.assumed && !task.previous ? "按已达标估算 · " : "") +
+        (funded ? vec(task.amount) + " 万" : "无木铁石奖励") + '</small>' + link + '</li>';
     });
     return '<details class="north-receipts"><summary>任务奖励 · 本次入账 ' +
-      posted.length + ' 项</summary><p>木 / 铁 / 石合计 ' + vec(total) +
-      ' 万</p><small>已包含在「任务与补给」中。期初已领和未计入的奖励不再相加。</small><ul>' +
+      posted.length + ' 项</summary><p>木 / 铁 / 石合计<strong>' + vec(total) +
+      ' 万</strong></p><small>已包含在「任务与补给」中。期初已领和未计入的奖励不再相加。</small><ul>' +
       lines.join("") + '</ul></details>';
   }
-  function ledgerSteps(route) {
+  function bindReceipts(book) {
+    book.addEventListener("click", event => {
+      const control = event.target.closest("[data-receipt-link],[data-receipt-back]");
+      if (!control) return;
+      event.stopPropagation();
+      const index = control.dataset.receiptLink ?? control.dataset.receiptBack;
+      const attr = control.hasAttribute("data-receipt-link") ? "back" : "link";
+      const target = book.querySelector('[data-receipt-' + attr + '="' + index + '"]');
+      if (!target) return;
+      target.closest("details").open = true;
+      book.querySelector(".north-receipt-focus")?.classList.remove("north-receipt-focus");
+      const row = target.parentElement;
+      row.classList.add("north-receipt-focus");
+      target.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  }
+  function ledgerSteps(route, linkTasks = false) {
     const { timeline, economy, start, ledgerVerified } = route;
+    const tasks = ledgerVerified && linkTasks && Array.isArray(route.taskAudit) ? route.taskAudit : [];
+    const receipts = new Map();
+    for (const [i, task] of tasks.entries()) {
+      if (!Number.isFinite(task.at)) continue;
+      const event = timeline.find(e => e.kind === "income" && e.t === task.at &&
+        e.title === task.title && e.taskId === task.id);
+      if (event) receipts.set(event, { label: taskLabel(task), i });
+    }
+    const title = e => receipts.get(e)?.label ?? e.title;
+    const back = e => receipts.has(e) ? '<button type="button" data-receipt-back="' +
+      receipts.get(e).i + '">返回任务</button>' : "";
     const clusters = [];
     for (const item of timeline) {
       if (clusters.at(-1)?.t !== item.t)
@@ -2547,7 +2590,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const brief = items
           .filter((x) => x.kind === "chapter" || x.kind === "cost")
           .map((x) => x.title);
-        const list = brief.length ? brief : items.map((x) => x.title);
+        const list = brief.length ? brief : items.map(title);
         const first = items[0];
         let growth = "", overflow = false;
         if (ledgerVerified && t > previous.t) {
@@ -2577,7 +2620,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
               (x) =>
                 '<div class="offline-step"><b>' +
                 (x.alignment ? "对比结算 · " : "") +
-                esc(x.title) +
+                esc(title(x)) +
                 "</b><small>" +
                 (x.amount.some(Boolean)
                   ? (x.kind === "cost" ? "消耗 " : "到账 ") +
@@ -2590,7 +2633,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
                 (x.production.some(Boolean)
                   ? "<small>时产 " + vec(x.rate) + " 万</small>"
                   : "") +
-                "</div>",
+                back(x) + "</div>",
             )
             .join("") +
           "</details>"
@@ -3182,6 +3225,50 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           row.textContent = label + "　" + text + (pool === "屯田" && text.includes("保留") ? " 次" : "");
           summary.append(row);
         }
+        const paired = !freeOpening && result.openingComparison?.paired?.[id];
+        if (paired) {
+          const other = paired === r ? result.routes[id] : paired;
+          const choice = document.createElement("details");
+          choice.className = "north-harvest-pair";
+          const name = route => route.choice.military.map((n, i) =>
+            n === 2 ? "双" + "木铁石"[i] : n ? "木铁石"[i] : "").join("");
+          const label = document.createElement("summary");
+          label.textContent = "同一时间过章，也可军屯" + name(other);
+          choice.append(label);
+          const lead = document.createElement("span");
+          lead.textContent = dateLabel(comparisonAt) + " 结余（万）";
+          choice.append(lead);
+          for (const route of [r, other]) {
+            const amounts = document.createElement("span");
+            const [w, i] = route.comparison.stock;
+            amounts.textContent = (route === r ? "当前" : "备选") + "　木 " + fmt(w) + "　铁 " + fmt(i);
+            choice.append(amounts);
+          }
+          const note = document.createElement("small");
+          note.textContent = "石料和总量不变。仅调整本路线的军屯、屯田、升级和选地顺序。";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.dataset.pairedHarvest = id;
+          button.textContent = "换成军屯" + name(other);
+          button.onclick = event => {
+            event.stopPropagation();
+            if (root.dataset.state === "stale") return;
+            result.usePairedHarvest ??= {};
+            result.usePairedHarvest[id] = paired !== r;
+            window.localRender(root, result, input, key);
+            saveChoice();
+            const next = root.querySelector("[data-paired-harvest]");
+            if (next) {
+              const box = next.closest("details");
+              box.open = true;
+              next.focus({ preventScroll: true });
+              box.scrollIntoView({ block: "center", behavior: "instant" });
+            }
+          };
+          choice.append(note, button);
+          summary.append(choice);
+        }
         hero.querySelector(".time-cards")?.after(summary);
         const landEvents = r.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"));
         if (landEvents.length && landEvents.every(e => e.rate?.length === 3)) {
@@ -3437,7 +3524,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         );
       }
     } else if (opening?.[id] && result.openingComparison?.quarryRush) {
-      const other = freeOpening ? result.routes[id] : opening[id];
+      const other = freeOpening ? preferredHarvest(result, id) : opening[id];
       const { at, delta } = result.openingComparison;
       const gain = Math.round(delta[id] * (freeOpening ? -1 : 1));
       const amount = gain === 0 ? "结余相同" : (gain > 0 ? "多 " : "少 ") +
@@ -3974,7 +4061,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       ]) +
       taskReceipts(r) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
-      ledgerSteps(r);
+      ledgerSteps(r, true);
+    bindReceipts(book);
     if (!r.completeReview) panel.append(book);
     if (adjustable) millControls(base, r, key);
     const fallback = !preview && !quick && result.contingencyRoute;
@@ -3991,7 +4079,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
         "<small>木、铁、石结余，单位万</small>" +
         taskReceipts(fallback) +
-        ledgerSteps(fallback);
+        ledgerSteps(fallback, true);
+      bindReceipts(forecast);
       panel.append(forecast);
     }
     const more = panel.querySelector("[data-local-more]");

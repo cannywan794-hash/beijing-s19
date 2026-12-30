@@ -151,6 +151,29 @@
 }
 .north-plot-tile[data-resource="木"] { border-color: #387669; }
 .north-plot-tile[data-resource="铁"] { border-color: #707d91; }
+.north-harvest-pair {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding: 0 9px;
+  border-radius: 6px;
+}
+.north-harvest-pair[open] { padding-bottom: 10px; }
+.north-review-plots .north-harvest-pair summary {
+  padding: 10px 20px 10px 0;
+  color: var(--verd);
+  font-weight: 600;
+  cursor: pointer;
+}
+.north-harvest-pair > span, .north-harvest-pair small {
+  display: block;
+  margin-top: 4px;
+}
+.north-harvest-pair > span { font-size: 13px; }
+.north-harvest-pair button.secondary {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 42px;
+}
 .north-land-rates {
   margin: 6px 0 12px;
   font-size: 14px;
@@ -441,11 +464,10 @@
   margin: 8px 0;
 }
 .north-receipts li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 10px;
-  padding: 10px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 6px;
+  padding: 10px 4px;
   border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
@@ -453,11 +475,51 @@
   color: var(--verd);
 }
 .north-receipts li small {
-  flex-basis: 100%;
+  grid-column: 1;
+}
+.north-receipts li b {
+  grid-column: 1 / -1;
+}
+.north-receipts li button[data-receipt-link] {
+  grid-row: 2 / 4;
+  grid-column: 2;
+  align-self: center;
+}
+.north-receipts p strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  color: var(--verd);
+  font-size: 16px;
+}
+.local-ledger button[data-receipt-link],
+.local-ledger button[data-receipt-back] {
+  min-height: 40px;
+  margin-left: auto;
+  width: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--verd);
+  box-shadow: none;
+  font: 600 14px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.local-ledger button[data-receipt-back] {
+  display: block;
+  margin-top: 6px;
+}
+.local-ledger .north-receipt-focus {
+  outline: 2px solid var(--verd);
+  outline-offset: -2px;
+  border-radius: 4px;
+  background: var(--verd-soft);
+  padding: 10px 6px;
 }
 .local-ledger .offline-warn {
   color: var(--cinnabar, #ad4334);
 }
+.north-harvest-pair summary,
 .north-land-rates summary,
 .north-outlook summary,
 .local-ledger summary {
@@ -465,11 +527,13 @@
   list-style: none;
   padding-right: 28px;
 }
+.north-harvest-pair summary::-webkit-details-marker,
 .north-land-rates summary::-webkit-details-marker,
 .north-outlook summary::-webkit-details-marker,
 .local-ledger summary::-webkit-details-marker {
   display: none;
 }
+.north-harvest-pair summary::after,
 .north-land-rates summary::after,
 .north-outlook summary::after,
 .local-ledger summary::after {
@@ -483,6 +547,8 @@
   border-width: 0 2px 2px 0;
   transform: translateY(-70%) rotate(45deg);
 }
+.north-harvest-pair summary::after { right: 3px; }
+.north-harvest-pair[open] > summary::after,
 .north-land-rates[open] > summary::after,
 .north-outlook[open] > summary::after,
 .north-outlook details[open] > summary::after,
