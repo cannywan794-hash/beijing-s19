@@ -275,7 +275,7 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
-  if (result.day === 1 && ["craft", "doctor"].includes(input?.career) &&
+  if (result.day === 1 && ["craft", "doctor", "army"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
       !["0", "1"].includes(String(input.militaryMode)) &&
@@ -3289,7 +3289,26 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
         : "结余相同";
       const workshops = common?.mixed === "workshops";
-      const message = common?.timber
+      let armyNote = "";
+      if (common?.armyStart) {
+        // Use the alternate ledger, including when the player is already
+        // viewing it. A positive final balance can hide a tight payment.
+        const costs = opening[id].timeline.filter(e => e.kind === "cost" && e.t === input.morning);
+        for (const event of costs) {
+          const i = event.stock.findIndex((n, j) => n < event.rate[j] / 60 - 1e-6);
+          if (i < 0) continue;
+          armyNote = "自由安排在 " + clock(event.t) + " " + event.title + "后，" +
+            ["木材", "铁矿", "石料"][i] + "只剩 " + Math.floor(event.stock[i]) + "，不足一分钟产量。";
+          break;
+        }
+        if (!armyNote && opening[id].chapter11At > result.routes[id].chapter11At)
+          armyNote = "自由安排先升资源建筑，会推迟第11章。";
+        else if (!armyNote && opening[id].chapter12At < result.routes[id].chapter12At)
+          armyNote = "自由安排可提前通过第12章。";
+      }
+      const message = common?.armyStart
+        ? armyNote + "两组都按 " + dateLabel(common.at) + " 结算，切换后" + balance + "。"
+        : common?.timber
         ? (id === "fastest"
           ? "最速路线不变。切换后可在「最高收益」和「拒绝熬夜」查看首晚先升木工所的方案。"
           : timing + "所选路线预计" + balance + "。最速路线保持不变。")
@@ -3306,7 +3325,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
+        common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
+          : common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
           : workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
           : common?.mixed
           ? freeOpening ? "返回铁匠铺优先"
