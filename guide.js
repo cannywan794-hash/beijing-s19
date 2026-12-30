@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-af9b5ee5af1e";
+  const version = "S19-b7071792b69c";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1321,6 +1321,14 @@ window.northSimBackup = ({
       target, date, time, nextReset, label,
       stock: units(stock), prod: units(finalProduction),
     };
+    const { unused, expeditionRemaining = 0 } = route.economy;
+    if (unused) {
+      data.balance = {
+        blue: unused.蓝箱 ?? 0, purple: unused.紫箱 ?? 0, farms: unused.屯田 ?? 0,
+        expedition: expeditionRemaining,
+        estimated: day === 2 && route.timeline?.some(e => e.expeditionGrant),
+      };
+    }
     const bar = document.createElement("div");
     bar.className = "north-carry";
     const text = document.createElement("span");
@@ -1337,6 +1345,73 @@ window.northSimBackup = ({
     bar.append(text, action);
     panel.append(bar);
   };
+
+  // Never turn unopened boxes into inventory. Each destination uses a
+  // distinct field for existing supplies, separate from future resets.
+  function offerSupplies(dialog, target, balance) {
+    if (!balance) return;
+    const { blue, purple, farms, expedition, estimated } = balance;
+    const ids = {
+      chapter13: ["c13HalfBoxes", "c13OneBoxes"],
+      chapter1415: ["halfBoxes", "oneBoxes", "farm3"],
+      chapter1617: ["initialBlue", "initialPurple", "initialFarms"],
+    }[target];
+    const note = dialog.querySelector(".north-carry-note");
+    const fields = ids.map((id, i) => [byId(id), [blue, purple, farms][i]]);
+    if (fields.some(([el, n]) => !el || !Number.isSafeInteger(n) || n < 0 ||
+        n > Number(el.max || 10000)) || !Number.isSafeInteger(expedition) ||
+        expedition < 0 || expedition > blue) {
+      note.textContent += " 补给数量无法核对，请手动填写。";
+      return;
+    }
+    const changes = fields.flatMap(([el, n], i) => {
+      if (el.value !== "" && Number(el.value) === n) return [];
+      const unit = i === 2 ? "次" : "个";
+      const name = ["蓝箱", "紫箱（1万）", "普通屯田"][i];
+      const line = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = name;
+      const value = document.createElement("strong");
+      value.textContent = (el.value || "空") + " → " + n + " " + unit;
+      line.append(title, value);
+      return [line];
+    });
+    const tips = [];
+    // c13Farm3 is tomorrow's total. It cannot accept just the remaining
+    // day-two count without the player's estimate for tomorrow.
+    if (target === "chapter13" && farms)
+      tips.push("次日还剩 " + farms + " 次屯田。请把结转次数计入第三天可用总数。");
+    if (estimated && expedition)
+      tips.push("剩余蓝箱中有 " + expedition + " 个来自预计远征奖励，请按实领数量核对。");
+    else if (estimated)
+      tips.push("这条路线已用完预计的远征蓝箱，请核对实际到账情况。");
+    if (!changes.length && !tips.length) return;
+    const box = document.createElement("section");
+    box.className = "north-carry-supplies";
+    dialog.querySelector('[role="status"]').before(box);
+    let toggle;
+    if (changes.length) {
+      const label = document.createElement("label");
+      label.className = "north-claimed11";
+      toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.dataset.carrySupplies = "";
+      label.append(toggle, "同时按账本替换以下补给");
+      const list = document.createElement("ul");
+      list.append(...changes);
+      box.append(label, list);
+    }
+    for (const tip of tips) {
+      const warning = document.createElement("p");
+      warning.textContent = tip;
+      box.append(warning);
+    }
+    if (toggle) return {
+      toggle,
+      fields: fields.map(([el, n]) => [el, String(n)]),
+      before: fields.map(([el]) => el.value),
+    };
+  }
 
   function receiveLedger(data, mount, submit, signal, save) {
     const { target, date, time, nextReset, label, stock, prod } = data;
@@ -1393,14 +1468,15 @@ window.northSimBackup = ({
       });
     });
     const note = dialog.querySelector(".north-carry-note");
-    note.textContent = "按账本期末估算，未用补给不折入库存。只填时间、库存和时产。" +
-      (fourth ? "请另核对开服日、章节、建筑等级和剩余补给。" :
-        "下次刷新为 " + nextReset.slice(5).replace("-", "/") + " 07:00，请另核对职业、任务和剩余补给。");
+    note.textContent = "库存不含未开箱和剩余屯田。" +
+      (fourth ? "请核对开服日、章节和建筑等级。" :
+        "下次刷新 " + nextReset.slice(5).replace("-", "/") + " 07:00，请核对职业和任务。");
     const status = dialog.querySelector('[role="status"]');
     const [cancel, apply] = dialog.querySelectorAll("footer button");
     const allow = dialog.querySelector("input");
     allow.parentElement.hidden = !existing;
     const mismatch = blocked();
+    const supplies = !mismatch && offerSupplies(dialog, target, data.balance);
     if (mismatch) {
       allow.parentElement.hidden = true;
       status.textContent = mismatch;
@@ -1416,13 +1492,16 @@ window.northSimBackup = ({
     };
     apply.onclick = () => {
       if (apply.disabled || signal.aborted || mismatch || (existing && !allow.checked)) return;
-      if (submit.disabled || blocked() || fields.some(([el], i) =>
-          !mount.contains(el) || el.disabled || el.value !== initial[i])) {
+      const useSupplies = supplies?.toggle?.checked;
+      const entries = useSupplies ? fields.concat(supplies.fields) : fields;
+      const original = useSupplies ? initial.concat(supplies.before) : initial;
+      if (submit.disabled || blocked() || entries.some(([el], i) =>
+          !mount.contains(el) || el.disabled || el.value !== original[i])) {
         status.textContent = "当前表单已变化，未填入。请返回上阶段重新核对。";
         apply.disabled = true;
         return;
       }
-      const changes = fields.filter(([el, value]) => el.value !== value);
+      const changes = entries.filter(([el, value]) => el.value !== value);
       for (const [el, value] of changes) el.value = value;
       for (const [el] of changes) {
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1435,9 +1514,10 @@ window.northSimBackup = ({
       report.textContent = save?.() === false
         ? "已填入，未能保存。请在会话中检查保存状态。"
         : "已带入" + label + "的预计结余。" +
+          (useSupplies ? "已按账本替换补给。" : supplies ? "仍用本页原补给，请核对箱子和屯田。" : "") +
           (target === "chapter1415" && prod.some(v => Number(v) < 3)
             ? "有时产不足 3 万，请核对第 14 章产量任务是否已领奖。"
-            : "请按实际库存、时产和剩余补给核对。");
+            : supplies && !useSupplies ? "" : "请按实领数量核对。");
       mount.querySelector(".in-card .card-head").after(report);
     };
     document.body.append(dialog);

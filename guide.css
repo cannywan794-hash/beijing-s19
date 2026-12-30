@@ -2973,3 +2973,33 @@ dialog.north-route-picker {
   font-size: 13px;
   color: var(--ink-2);
 }
+.north-carry-preview .north-carry-supplies {
+  padding: 8px 12px;
+  background: var(--verd-soft);
+}
+.north-carry-supplies .north-claimed11 {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.north-carry-supplies input { flex-shrink: 0; }
+.north-carry-supplies ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.north-carry-supplies li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.north-carry-supplies strong { color: var(--verd); }
+.north-carry-preview .north-carry-supplies p {
+  margin: 5px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
