@@ -859,6 +859,7 @@ body:before,
   gap: 10px;
 }
 .north-foot button,
+.north-transition button,
 .north-next {
   background: var(--surface);
   border: 1px solid var(--hair-strong);
@@ -887,7 +888,23 @@ body:before,
 }
 .north-transition {
   display: flex;
-  justify-content: end;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.north-transition[hidden],
+.north-transition button[hidden],
+.north-transfer label[hidden] {
+  display: none;
+}
+@media (max-width: 480px) {
+  .north-transition button,
+  .north-transition a.north-next {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 12px 8px;
+    font-size: 15px;
+  }
 }
 .card-head button.north-read {
   color: var(--verd);
@@ -933,6 +950,14 @@ body:before,
   justify-content: space-between;
   gap: 8px;
 }
+.north-transfer select {
+  width: 68%;
+  min-width: 0;
+  color: var(--ink);
+  background-color: var(--surface);
+  margin: 8px 0 0;
+}
+.north-transfer select,
 .north-transfer input {
   box-sizing: border-box;
   min-height: 44px;

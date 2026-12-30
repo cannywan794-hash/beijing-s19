@@ -756,13 +756,22 @@ window.northSimBackup = ({
   };
   // Replay only on request. The simulator and planner have separate sessions,
   // and inspecting an earlier battle does not replace the saved plan.
-  function simulation(second) {
+  function simulationLibrary() {
     const library = JSON.parse(
       (window.northTemporary || localStorage).getItem("sanmou:web:sessions:simulator:v1"),
     );
-    const session = library?.sessions.find((s) => s.id === library.lastActive);
-    const record = session?.pages["opening-simulator"]?.state;
-    if (!record) return { error: "还没有保存的推演，请先在工具箱打开「落地推演」。" };
+    if (!library) return [];
+    const sessions = library.sessions.filter((s) =>
+      typeof s?.id === "string" && s.id && s.pages?.["opening-simulator"]?.state,
+    );
+    const index = sessions.findIndex((s) => s.id === library.lastActive);
+    if (index > 0) sessions.unshift(...sessions.splice(index, 1));
+    return sessions;
+  }
+  function simulation(second, session) {
+    const record = session.pages["opening-simulator"].state;
+    if (record.cursorTime != null && (!Number.isInteger(record.cursorTime) ||
+        record.cursorTime < 0 || record.cursorTime >= 2880)) throw Error("cursor");
     const sim = window.OpeningSimulator;
     if (record.ruleVersion !== sim.ruleVersion)
       return { error: "推演规则版本不同，请先打开落地推演，核对并保存方案。" };
@@ -974,12 +983,16 @@ window.northSimBackup = ({
       status.hidden = false;
       status.textContent = message;
     };
-    button.onclick = () => {
+    const unreadable = "无法读取推演，请先在落地推演中检查方案。";
+    function open(preferred) {
       if (submit.disabled) return report("请先停止规划或等计算结束。");
-      let preview;
-      try { preview = simulation(second); }
-      catch { return report("无法读取推演，请先在落地推演中检查方案。"); }
-      if (preview.error) return report(preview.error);
+      let sessions;
+      try { sessions = simulationLibrary(); }
+      catch { return report(unreadable); }
+      if (!sessions.length) return report("还没有保存的推演，请先在工具箱打开「落地推演」。");
+      if (preferred && !sessions.some((s) => s.id === preferred))
+        return report("找不到刚才的推演，请检查会话后再试。");
+      status.hidden = true;
       const clock = byId(second ? "c13StartTime" : "start");
       const date = document.querySelector('[data-date-for="' + clock.id + '"]');
       const reset = byId(second ? "c13Day3Date" : "morningDate");
@@ -987,32 +1000,79 @@ window.northSimBackup = ({
       dialog.className = "north-transfer";
       dialog.setAttribute("aria-labelledby", "northTransferTitle");
       dialog.innerHTML =
-        '<h2 id="northTransferTitle">核对落地推演</h2><p></p>' +
+        '<h2 id="northTransferTitle">核对落地推演</h2>' +
+        '<label>推演会话<select aria-label="推演会话"></select></label>' +
+        '<p role="status"></p>' +
         '<label>开服首日<input type="date" required></label>' +
         '<div aria-live="polite"></div><section></section>' +
         '<p>确认后替换以上参数，保留库存、产量和任务进度。请按实际情况重新规划。</p>' +
         '<footer><button type="button" autofocus>取消</button>' +
         '<button type="button" class="north-next">确认填入</button></footer>';
-      const { name, chapter, day, clock: time, lands, description } = preview;
-      dialog.querySelector("p").textContent = "「" + name + "」 · 第 " + chapter + " 章 · 第 " + (day + 1) + " 天";
-      dialog.querySelector("section").textContent = description;
+      const source = dialog.querySelector("select");
+      source.parentElement.hidden = sessions.length < 2;
+      sessions.forEach((s, i) => {
+        const option = document.createElement("option");
+        option.value = s.id;
+        option.textContent = (i + 1) + " · " + s.name;
+        source.append(option);
+      });
+      if (preferred) source.value = preferred;
       const start = dialog.querySelector("input");
       const apply = dialog.querySelector(".north-next");
-      start.value = shiftDate(date.value, -day);
+      const info = dialog.querySelector('[role="status"]');
+      const schedule = dialog.querySelector("div");
+      const summary = dialog.querySelector("section");
+      let selected, preview, edited = false;
       function refresh() {
-        const at = shiftDate(start.value, day);
+        if (!preview) return;
+        const at = shiftDate(start.value, preview.day);
         const next = shiftDate(start.value, second ? 2 : 1);
         apply.disabled = !at || !next || !start.validity.valid;
-        dialog.querySelector("div").textContent = apply.disabled ? "请核对开服日期。" :
-          "当前时间　" + at + " " + time + "\n" + (second ? "第三天" : "第二天") + "　　 " + next;
+        schedule.textContent = apply.disabled ? "请核对开服日期。" :
+          "当前时间　" + at + " " + preview.clock + "\n" + (second ? "第三天" : "第二天") + "　　 " + next;
       }
-      start.oninput = start.onchange = refresh;
-      refresh();
+      function selectSession() {
+        selected = sessions.find((s) => s.id === source.value);
+        let result;
+        try { result = simulation(second, selected); }
+        catch { result = { error: unreadable }; }
+        preview = result.error ? null : result;
+        apply.disabled = true;
+        start.parentElement.hidden = schedule.hidden = summary.hidden =
+          dialog.querySelector("p:last-of-type").hidden = !preview;
+        if (!preview) {
+          info.textContent = result.error;
+          return;
+        }
+        info.textContent = "「" + preview.name + "」 · 第 " + preview.chapter +
+          " 章 · 第 " + (preview.day + 1) + " 天";
+        summary.textContent = preview.description;
+        if (!edited) start.value = shiftDate(date.value, -preview.day);
+        refresh();
+      }
+      source.onchange = selectSession;
+      start.oninput = start.onchange = () => { edited = true; refresh(); };
+      selectSession();
+      if (!preview && sessions.length === 1) return report(info.textContent);
       const close = () => dialog.close();
       dialog.querySelector("button").onclick = close;
       apply.onclick = () => {
         refresh();
-        if (apply.disabled || submit.disabled) return;
+        if (apply.disabled || submit.disabled || !dialog.open || signal.aborted) return;
+        // A different tab may have edited this exact plan while the dialog
+        // was open. Never substitute another tab's active session.
+        const signature = (s) => {
+          const { plan, cursorTime, ruleVersion } = s.pages["opening-simulator"].state;
+          return JSON.stringify([s.name, plan, cursorTime, ruleVersion]);
+        };
+        let fresh;
+        try { fresh = simulationLibrary().find((s) => s.id === selected.id); }
+        catch { close(); return report(unreadable); }
+        if (!fresh || signature(fresh) !== signature(selected)) {
+          close();
+          return report("这份推演已更新或删除，未填入参数。请重新选择并核对。");
+        }
+        const { name, day, clock: time, lands } = preview;
         // Set the whole batch before dispatching changes. The day-one clock
         // derives its next reset automatically until the date is edited.
         const values = [[reset, shiftDate(start.value, second ? 2 : 1)],
@@ -1039,7 +1099,9 @@ window.northSimBackup = ({
       };
       document.body.append(dialog);
       dialog.showModal();
-    };
+    }
+    button.onclick = () => open();
+    return open;
   }
   let dispose = () => {};
   let first = true;
@@ -1287,7 +1349,42 @@ window.northSimBackup = ({
     }
     const stack = mount.querySelector(".calc-grid > .stack:first-child");
     if (!stack || !id.startsWith("chapter")) {
-      if (next) make("div", "north-transition", nextLink, true);
+      if (!next) return;
+      const bar = make("div", "north-transition", nextLink, true);
+      if (id === "opening-simulator") {
+        const link = bar.querySelector("a");
+        const transfer = document.createElement("button");
+        transfer.type = "button";
+        transfer.textContent = "核对并带入";
+        bar.prepend(transfer);
+        const root = mount.querySelector(".opening-simulator");
+        function update() {
+          if (signal.aborted) return;
+          bar.hidden = root.dataset.inspecting === "true";
+          if (bar.hidden) return;
+          const chapter = Number(byId("current-chapter").value);
+          const second = chapter === 13;
+          const target = second ? "chapter13" : next;
+          transfer.hidden = second ? byId("event-day").value !== "1" : ![11, 12].includes(chapter);
+          link.dataset.stage = target;
+          link.href = "./opening.html?tool=" + target;
+          link.textContent = (transfer.hidden ? "下一阶段 · " : "") + stages[target][1] + "　›";
+        }
+        transfer.onclick = () => {
+          const target = link.dataset.stage;
+          changeStage(target, stageButton(target));
+          if (document.documentElement.dataset.activeTool === target)
+            byId("toolMount").dispatchEvent(new CustomEvent("north:read-simulation", { detail: session }));
+        };
+        listen(mount, "submit", update);
+        listen(mount, "change", update);
+        listen(mount, "click", update);
+        // Each simulator render updates this flag, including async imports.
+        const observer = new MutationObserver(update);
+        observer.observe(root, { attributeFilter: ["data-inspecting"] });
+        signal.addEventListener("abort", () => observer.disconnect());
+        update();
+      }
       return;
     }
     const submit = mount.querySelector("#calculate,#c13Calculate"),
@@ -1295,7 +1392,7 @@ window.northSimBackup = ({
     const timeIssue = (id === "chapter13" || id === "chapter1415") &&
       scheduleGuide(id === "chapter13", mount, listen, nodes);
     const head = stack.querySelector(".in-card .card-head");
-    if (head && (id === "chapter1112" || id === "chapter13"))
+    const readSimulation = head && (id === "chapter1112" || id === "chapter13") &&
       addSimulationReader(head, id === "chapter13", submit, signal, save);
     if (save) listen(output, "north:choice", save);
     const key = "north:steps:1:" + session + ":" + id;
@@ -1823,6 +1920,10 @@ window.northSimBackup = ({
     });
     signal.addEventListener("abort", () => observer.disconnect());
     show(current, false);
+    if (readSimulation) listen(mount, "north:read-simulation", (event) => {
+      show(names()[0], false);
+      readSimulation(event.detail);
+    });
   };
 })();
 
