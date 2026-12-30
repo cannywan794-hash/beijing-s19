@@ -585,8 +585,21 @@ window.localShowTool = (id, session, save) => {
   if (push) url.hash = "";
   if (url.href === location.href) return;
   try {
-    if (push) history.pushState(history.state, "", url);
-    else history.replaceState(history.state, "", url);
+    const state = history.state;
+    if (push && window.navigation && navigator.vendor === "Apple Computer, Inc." &&
+        /^https?:$/.test(location.protocol)) {
+      // WebKit 26.0 can lose navigation.currentEntry after pushState and
+      // crash on a second reload. A fragment jump creates a tracked entry.
+      // Replace it immediately, retaining the canonical URL and Back/Forward.
+      window.localShowTool.changingHash = true;
+      try {
+        location.hash = location.hash === "#north-stage" ? "north-next" : "north-stage";
+      } finally {
+        window.localShowTool.changingHash = false;
+      }
+      history.replaceState(state, "", url);
+    } else if (push) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
   } catch {
     // Some embedded browsers restrict history updates.
   }

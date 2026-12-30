@@ -935,7 +935,7 @@ body:before,
   width: auto;
   margin-left: auto;
 }
-.north-transfer {
+dialog.north-transfer {
   box-sizing: border-box;
   width: 92vw;
   max-width: 386px;
@@ -970,12 +970,22 @@ body:before,
   justify-content: space-between;
   gap: 8px;
 }
-.north-transfer select {
+.north-transfer select,
+.north-transfer input[type="date"] {
   width: 68%;
   min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 8px;
   color: var(--ink);
   background-color: var(--surface);
-  margin: 8px 0 0;
+}
+.north-transfer [role="status"] {
+  color: var(--verd);
+  font-weight: 600;
+}
+.north-transfer p:last-of-type {
+  color: var(--ink-2);
 }
 .north-transfer select,
 .north-transfer input {
@@ -1013,12 +1023,17 @@ body:before,
   margin: 0;
   accent-color: var(--verd);
 }
-.north-transfer footer button {
+dialog.north-transfer footer button {
   flex: 1;
   min-width: 0;
   min-height: 46px;
   font-size: 16px;
   border-radius: 8px;
+}
+.north-transfer footer button:first-child {
+  background: var(--surface);
+  border: 1px solid var(--hair-strong);
+  color: var(--ink-2);
 }
 .north-transfer footer button:disabled {
   opacity: .5;

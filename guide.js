@@ -737,6 +737,8 @@ window.northSimBackup = ({
     changeStage(id, button);
   });
   window.addEventListener("popstate", () => {
+    // WebKit fires popstate synchronously for the temporary fragment.
+    if (window.localShowTool?.changingHash) return;
     const id = new URL(location.href).searchParams.get("tool");
     const button = stageButton(id);
     if (button && document.documentElement.dataset.activeTool !== id)
@@ -1028,6 +1030,32 @@ window.northSimBackup = ({
     if (!Number.isFinite(value)) return "";
     const result = new Date(value + offset * 86400000).toISOString().slice(0, 10);
     return /^\d{4}-\d\d-\d\d$/.test(result) && !result.startsWith("0000") ? result : "";
+  }
+  // Chapter forms have independent dates. Keep the launch date with the
+  // simulation identity, outside its replay data and exported battle history.
+  const dateKey = "north:simulation-dates:1";
+  const simulationId = s => JSON.stringify([s.id, s.createdAt]);
+  function launchDates() {
+    try {
+      const data = JSON.parse((window.northTemporary || localStorage).getItem(dateKey));
+      if (data && typeof data === "object" && !Array.isArray(data))
+        return new Map(Object.entries(data).filter(([, value]) =>
+          typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && shiftDate(value, 0) === value));
+    } catch {}
+    return new Map();
+  }
+  function rememberLaunch(dates, sessions, id, date) {
+    if (dates.get(id) === date) return true;
+    dates.set(id, date);
+    const current = {};
+    for (const s of sessions) {
+      const key = simulationId(s);
+      if (dates.has(key)) current[key] = dates.get(key);
+    }
+    try {
+      (window.northTemporary || localStorage).setItem(dateKey, JSON.stringify(current));
+      return true;
+    } catch { return false; }
   }
   // Treat the split Beijing date and clock as civil minutes. Never use
   // the phone's timezone to choose which side of the 07:00 reset applies.
@@ -1334,6 +1362,7 @@ window.northSimBackup = ({
       const info = dialog.querySelector('[role="status"]');
       const schedule = dialog.querySelector("div");
       const summary = dialog.querySelector("section");
+      const dates = launchDates();
       let selected, preview, edited = false;
       function explain() {
         if (complete.parentElement.hidden || !complete.checked) {
@@ -1351,8 +1380,10 @@ window.northSimBackup = ({
         const at = shiftDate(start.value, preview.day);
         const next = shiftDate(start.value, second ? 2 : 1);
         apply.disabled = !at || !next || !start.validity.valid;
+        const origin = edited ? "手动指定" : dates.has(simulationId(selected)) ? "沿用上次确认" : "按表单日期推算";
         schedule.textContent = apply.disabled ? "请核对开服日期。" :
-          "当前时间　" + at + " " + preview.clock + "\n" + (second ? "第三天" : "第二天") + "　　 " + next;
+          "开服日　　" + origin + "\n当前时间　" + at + " " + preview.clock + "\n" +
+          (second ? "第三天" : "第二天") + "　　 " + next;
       }
       function selectSession() {
         selected = sessions.find((s) => s.id === source.value);
@@ -1372,7 +1403,7 @@ window.northSimBackup = ({
         info.textContent = "「" + preview.name + "」 · 第 " + preview.chapter +
           " 章 · 第 " + (preview.day + 1) + " 天";
         summary.textContent = preview.description;
-        if (!edited) start.value = shiftDate(date.value, -preview.day);
+        if (!edited) start.value = dates.get(simulationId(selected)) || shiftDate(date.value, -preview.day);
         refresh();
       }
       source.onchange = selectSession;
@@ -1390,12 +1421,19 @@ window.northSimBackup = ({
           const { plan, cursorTime, ruleVersion } = s.pages["opening-simulator"].state;
           return JSON.stringify([s.name, plan, cursorTime, ruleVersion]);
         };
-        let fresh;
-        try { fresh = simulationLibrary().find((s) => s.id === selected.id); }
+        const id = simulationId(selected);
+        let library;
+        try { library = simulationLibrary(); }
         catch { close(); return report(unreadable); }
+        const fresh = library.find(s => simulationId(s) === id);
         if (!fresh || signature(fresh) !== signature(selected)) {
           close();
           return report("这份推演已更新或删除，未填入参数。请重新选择并核对。");
+        }
+        const latest = launchDates();
+        if (latest.get(id) !== dates.get(id) && latest.get(id) !== start.value) {
+          close();
+          return report("开服日已在其他页面更改，未填入参数。请重新核对。");
         }
         const { name, day, clock: time, lands } = preview;
         // Set the whole batch before dispatching changes. The day-one clock
@@ -1415,8 +1453,10 @@ window.northSimBackup = ({
         const markDone = !complete.parentElement.hidden && complete.checked;
         if (markDone) completeChapter11();
         close();
-        report((changes.length || markDone) && save?.() === false
-          ? "本页已填入，保存失败。请查看会话状态。"
+        if ((changes.length || markDone) && save?.() === false)
+          return report("本页已填入，保存失败。请查看会话状态。");
+        report(!rememberLaunch(latest, library, id, start.value)
+          ? "已填入，未能记住开服日。下次带入时请重新核对日期。"
           : markDone ? "已标记第 11 章全部领奖，请核对当前库存和产量。"
           : "已核对「" + name + "」推演。请确认库存、产量和任务进度。");
       };
