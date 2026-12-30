@@ -305,6 +305,12 @@ window.northArmyOutdated = (result, input) => {
       !input.reviewLandCount && input.militaryCount === 1 &&
       !["0", "1"].includes(String(input.militaryMode)) &&
       (result.militaryRevision ?? 0) < 5) return true;
+  if (result.day === 1 && !result.refined && input?.career === "store" &&
+      input.militaryCount === 2 && input.militaryMode === "exclude" &&
+      input.start < input.morning && input.bandits && input.boxes?.[0] && input.boxes[1] &&
+      input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
+      input.goosePriority !== false && input.outerMode !== "manual" &&
+      (result.supplyRevision ?? 0) < 4) return true;
   const basicStore = (allowCredit = false) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
@@ -3793,7 +3799,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       const harvest = common?.fixedHarvest;
       const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
-      const message = harvestName
+      const message = common?.raid
+        ? "讨贼方案按次日升级缺口开箱，未用的箱子和屯田可保留。" +
+          timing + "所选路线预计" + balance + "。"
+        : harvestName
         ? "保留" + harvestName + "军屯。" +
           (harvest === "2"
             ? "展开「赛季自选兑换」查看每次升级前的用量。"
@@ -3822,7 +3831,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        harvestName ? (freeOpening ? "返回参考顺序" :
+        common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
+          : harvestName ? (freeOpening ? "返回参考顺序" :
           common.earlyQuarry ? "对比早升石工所" : "对比自由安排")
           : common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
           : common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
