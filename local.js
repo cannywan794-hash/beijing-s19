@@ -50,6 +50,7 @@ const openingLabels = {
   auto: "自动安排",
   forge: "铁匠铺优先",
   batch: "铁匠铺优先，分批升科技",
+  quarryTimber: "分批升科技，先石工后木工",
   quarry: "先升石工所，再升磨坊",
   lateMill: "石工所优先，磨坊最后",
   research: "先升多谋、勇武、神速",
@@ -57,7 +58,7 @@ const openingLabels = {
   squareTimber: "方圆阵后优先升满木工所",
   wood: "晚升石工，早升木工",
 };
-function openingTrialPanel(root, trials, orders, time, automatic) {
+function openingTrialPanel(root, trials, orders, time, automatic, alternate) {
   const { day, rest } = trials;
   if (!day?.length || !rest?.length) return;
   const panel = document.createElement("details");
@@ -75,7 +76,7 @@ function openingTrialPanel(root, trials, orders, time, automatic) {
   const [normal, night, plot] = panel.querySelectorAll("select");
   const grid = panel.querySelector(".north-trial-grid");
   const apply = panel.querySelector("button");
-  const selected = orders ?? automatic;
+  const selected = orders ?? (alternate ? { day: alternate, rest: alternate, wood: 0 } : automatic);
   for (const [select, rows, current] of [[normal, day, selected?.day], [night, rest, selected?.rest]]) {
     for (const key of new Set(rows.map(row => row.order)))
       select.add(new Option(openingLabels[key], key, false, key === current));
@@ -139,8 +140,10 @@ function openingTrialPanel(root, trials, orders, time, automatic) {
       shortcuts.append(button);
     }
     shortcut("自动安排", automatic);
+    if (automatic.rest === "quarry" || alternate === "forge")
+      shortcut("铁匠铺优先", { day: "forge", rest: "forge", wood: 0 });
     shortcut("科技优先", { day: "research", rest: "research", wood: 0 });
-    if (automatic.rest !== "batch")
+    if (automatic.rest !== "batch" && automatic.rest !== "quarry")
       shortcut("分批升级", { day: "batch", rest: "batch", wood: 0 });
     normal.closest("label").before(shortcuts);
   }
@@ -167,7 +170,11 @@ window.northOpeningFields = () => {
     '</select>';
   return '<details id="northOpening" class="compact-details" hidden>' +
     '<summary>首晚安排<small>自动安排</small></summary><div class="north-orders">' +
-    field("openingDay", "最高收益与最速过章", ["auto","forge","batch","quarry","lateMill","research"]) +
+    '<div id="openingPolicyRow"><label for="openingPolicy">自动选序</label>' +
+    '<select id="openingPolicy"><option value="reference">参考原站样例</option>' +
+    '<option value="local">优先本地搜索</option></select>' +
+    '<p>参考顺序按样例推算，可能晚过章。想比较其他顺序，可选本地搜索或在下方指定。</p></div>' +
+    field("openingDay", "最高收益与最速过章", ["auto","forge","batch","quarry","lateMill","research","quarryTimber"]) +
     field("openingRest", "拒绝熬夜", ["auto","forge","batch","quarry","research","square","squareTimber","wood"]) +
     '<div id="openingPlot" hidden><label for="openingWood">拒绝熬夜 · 前四块外城地</label>' +
     '<select id="openingWood"><option value="0">四块石料</option>' +
@@ -181,7 +188,8 @@ window.northOpeningInput = input => {
       input.goosePriority === false || input.review || input.reviewLandCount) return {};
   const get = id => document.getElementById(id).value;
   const day = get("openingDay"), rest = get("openingRest");
-  if (day === "auto" && rest === "auto") return {};
+  if (day === "auto" && rest === "auto")
+    return get("openingPolicy") === "local" ? { localOpening: true } : {};
   return { openingOrders: { day, rest, wood: rest === "auto" ? 0 : Number(get("openingWood")) } };
 };
 // Keep one in-flight or decoded copy per asset. A failed dynamic import
@@ -291,7 +299,7 @@ window.northArmyOutdated = (result, input) => {
       ["WI", "auto"].includes(input.militaryMode) && input.goosePriority !== false &&
       input.start < input.morning && input.levels?.palace < 7)
     return (result.militaryRevision ?? 0) < 4 ||
-      (!result.refined && basicWoodIron() && (result.militaryRevision ?? 0) < 6);
+      (!result.refined && basicWoodIron() && (result.militaryRevision ?? 0) < 7);
   if (result.day === 1)
     return (
       (!result.militaryRevision ||
@@ -2678,9 +2686,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     box.append(button, hint);
     hero.querySelector(".offline-note").before(box);
   }
+  const altOrder = freeOpening && result.openingComparison?.alternativeOrder;
   const trial = day === 1 && result.openingTrials &&
     openingTrialPanel(root, result.openingTrials, result.openingOrders, time,
-      !freeOpening && result.openingComparison?.orders);
+      (!freeOpening || altOrder) && result.openingComparison?.orders, altOrder);
   const write = (key) => {
     const preview = day === 2 && key === "investment" &&
       (result.previewPlan === "preview" ? result.advice :
@@ -3196,17 +3205,20 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
-    } else if (opening?.[id] && result.openingComparison?.mixed === "batch") {
-      const { orders, at, delta } = result.openingComparison;
+    } else if (opening?.[id] && result.openingComparison?.orders) {
+      const { orders, at, delta, alternativeOrder } = result.openingComparison;
       const other = freeOpening ? result.routes[id] : opening[id];
       const gain = Math.round(delta ? delta[id] * (freeOpening ? -1 : 1)
         : other.comparisonExact - r.comparisonExact);
       const balance = gain ? (gain > 0 ? "多 " : "少 ") +
         Math.abs(gain).toLocaleString("zh-CN") + " 资源" : "结余相同";
       const order = id === "rest" ? orders.rest : orders.day;
-      const title = freeOpening ? "自由安排" : openingLabels[order];
+      const alternative = alternativeOrder === "research" ? "科技优先" :
+        alternativeOrder === "forge" ? "铁匠铺优先" : "自由安排";
+      const title = freeOpening ? alternative : "参考顺序 · " + openingLabels[order];
+      const back = alternativeOrder ? "返回参考顺序" : "返回分批升级";
       routeSwitch("data-opening-toggle", "useFreeOpening",
-        freeOpening ? "返回分批升级" : "对比自由安排",
+        freeOpening ? back : "对比" + alternative,
         "按" + dateLabel(at) + " 结算，切换后" + balance + "。三条路线一起切换，军屯仍是木＋铁。",
         title, [["第11章", r.chapter11At, other.chapter11At], ["第12章", r.chapter12At, other.chapter12At],
           ["外城完成", r.end, other.end]]);

@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-9ccaf4edd630";
+  const version = "S19-323882a26490";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -870,6 +870,7 @@
       const orders = byId("northOpening");
       if (orders) {
         const day = byId("openingDay"), rest = byId("openingRest"), wood = byId("openingWood");
+        const policy = byId("openingPolicy");
         const reset = orders.querySelector("[data-auto-opening]");
         const updateOrders = () => {
           orders.hidden = farms.hidden || byId("career").value !== "store" ||
@@ -877,11 +878,15 @@
             Number(byId("lv_palace").value) !== 6 || !byId("goosePriority").checked;
           byId("openingPlot").hidden = rest.value === "auto";
           const active = day.value !== "auto" || rest.value !== "auto";
-          orders.querySelector("summary small").textContent = active ? "已指定顺序" : "自动安排";
-          reset.hidden = !active;
+          const local = policy.value === "local";
+          byId("openingPolicyRow").hidden = active;
+          orders.querySelector("summary small").textContent = active ? "已指定顺序" :
+            local ? "优先本地搜索" : "自动安排";
+          reset.hidden = !active && !local;
         };
         listen(reset, "click", () => {
           day.value = rest.value = "auto";
+          policy.value = "reference";
           wood.value = "0";
           day.dispatchEvent(new Event("change", { bubbles: true }));
           day.focus({ preventScroll: true });
