@@ -281,14 +281,19 @@ window.northArmyOutdated = (result, input) => {
       !input.reviewLandCount && input.militaryCount === 1 &&
       !["0", "1"].includes(String(input.militaryMode)) &&
       (result.militaryRevision ?? 0) < 5) return true;
-  const basicStore = () => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = (allowCredit = false) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
     !input.boxes?.some(Boolean) && !input.claimed?.length &&
     !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
-    !input.flexCurrent && !input.flexNext && !input.seasonalEvents?.length &&
+    (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
   const basicWoodIron = () => input.militaryMode === "WI" && basicStore();
+  if (result.day === 1 && !result.refined && input?.career === "store" &&
+      input.militaryCount === 2 && String(input.militaryMode) === "2" &&
+      (input.flexCurrent >= 1000 || input.flexNext >= 1000) &&
+      input.start < input.morning && input.goosePriority !== false && basicStore(true))
+    return (result.supplyRevision ?? 0) < 3;
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       ["0", "1", "2", "WS", "IS"].includes(String(input.militaryMode)) &&
       input.start < input.morning && input.goosePriority !== false && basicStore())
@@ -1022,24 +1027,22 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const summary = document.createElement("summary");
     summary.textContent = "赛季自选兑换 · 共 " + fmt(total) + " 万";
     box.append(summary);
-    const split =
-      day === 2 &&
-      visits[0].t < input.day3 &&
-      visits[visits.length - 1].t >= input.day3;
+    const split = day <= 3 && visits[0].t < reference && visits.at(-1).t >= reference;
     let group, lastTime;
     for (const { t, amount, task } of visits) {
       if (
         split &&
-        (lastTime === undefined || (lastTime < input.day3 && t >= input.day3))
+        (lastTime === undefined || (lastTime < reference && t >= reference))
       ) {
-        const early = t < input.day3;
+        const early = t < reference;
         const subtotal = visits
-          .filter((v) => v.t < input.day3 === early)
+          .filter((v) => (v.t < reference) === early)
           .reduce((a, v) => a + v.amount.reduce((n, m) => n + m, 0), 0);
         const heading = document.createElement("div");
         heading.className = "north-credit-day";
         heading.textContent =
-          (early ? "第二天 · 07:00 刷新前" : "第三天 · 07:00 刷新后") +
+          "第" + "一二三四"[day - Number(early)] + "天 · 07:00 " +
+          (early ? "刷新前" : "刷新后") +
           "　" +
           fmt(subtotal) +
           " 万";
@@ -2854,6 +2857,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     openingTrialPanel(root, result.openingTrials, result.openingOrders, time,
       (!freeOpening || altOrder) && result.openingComparison?.orders, altOrder);
   const write = (key) => {
+    const creditOpen = panel.querySelector(".north-credit")?.open;
     const preview = day === 2 && key === "investment" &&
       (result.previewPlan === "preview" ? result.advice :
         result.previewPlan === "previewExtra" ? result.advice?.extra : undefined);
@@ -3239,8 +3243,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           }
         };
       }
+    }
+    if (day <= 3 && hero) {
       const schedule = creditSchedule(r.timeline);
-      if (schedule) hero.querySelector(".time-cards")?.after(schedule);
+      if (schedule) {
+        schedule.open = !!creditOpen;
+        (hero.querySelector(".time-cards") ?? hero.querySelector(".offline-note"))?.after(schedule);
+      }
     }
     const tip = hero?.querySelector("[data-manual-tip]");
     if (tip && manual) {
@@ -3513,10 +3522,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           armyNote = "自由安排可提前通过第12章。";
       }
       const harvest = common?.fixedHarvest;
-      const harvestName = { "0": "双木", "1": "双铁", WS: "木石", IS: "铁石" }[harvest];
+      const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
       const message = harvestName
         ? "保留" + harvestName + "军屯。" +
-          (common.earlyQuarry
+          (harvest === "2"
+            ? "展开「赛季自选兑换」查看每次升级前的用量。"
+            : common.earlyQuarry
             ? "提前升满石工所可更早过第12章。"
             : harvest.length === 2
             ? "参考顺序首晚先升石工所。"
