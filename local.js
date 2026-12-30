@@ -275,7 +275,7 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision;
-  if (result.day === 1 && ["craft", "doctor", "army"].includes(input?.career) &&
+  if (result.day === 1 && ["craft", "doctor", "army", "runner"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
       !["0", "1"].includes(String(input.militaryMode)) &&
@@ -3210,6 +3210,32 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
+    } else if (opening?.[id] && result.openingComparison?.runner) {
+      const other = freeOpening ? result.routes[id] : opening[id];
+      const { at, delta } = result.openingComparison;
+      const gain = Math.round(delta ? delta[id] * (freeOpening ? -1 : 1)
+        : other.comparisonExact - r.comparisonExact);
+      // Read the actual ledger. The same number of raids can supply different
+      // workshops depending on which resource receives the extra harvest.
+      const split = (route) => {
+        const counts = [0, 0, 0];
+        for (const e of route.timeline)
+          if (e.pool === "蓝箱") counts[e.resource] += e.count;
+        return counts.join(" / ");
+      };
+      const current = split(r), next = split(other);
+      const allocation = "蓝箱（木 / 铁 / 石）" + current +
+        (current === next ? "，分配不变。" : " → " + next + "。");
+      routeSwitch(
+        "data-opening-toggle", "useFreeOpening",
+        freeOpening ? "返回神行推荐" : "对比自由安排",
+        id === "fastest" && r.chapter12At === other.chapter12At && !gain
+          ? "最速路线不变。切换后可在最高收益、拒绝熬夜查看其他安排。"
+          : allocation + "按" + dateLabel(at) + " 结算，切换后" +
+            (gain ? (gain > 0 ? "多 " : "少 ") + Math.abs(gain).toLocaleString("zh-CN") + " 资源。" : "结余相同。"),
+        "神行 · 讨贼 " + input.bandits + " 次",
+        [["第11章", r.chapter11At, other.chapter11At], ["第12章", r.chapter12At, other.chapter12At]],
+      );
     } else if (opening?.[id] && result.openingComparison?.orders) {
       const { orders, at, delta, alternativeOrder } = result.openingComparison;
       const other = freeOpening ? result.routes[id] : opening[id];
