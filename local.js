@@ -292,6 +292,13 @@ window.northArmyOutdated = (result, input) => {
       input.militaryCount === 2 && ["auto", "WI"].includes(input.militaryMode) && !input.localOpening &&
       input.start < input.morning && input.goosePriority !== false && basicStore() &&
       (result.militaryRevision ?? 0) < 9) return true;
+  if (result.day === 1 && !result.refined && input?.career === "store" &&
+      input.militaryCount === 2 && input.militaryMode === "exclude" &&
+      input.start < input.morning && input.goosePriority !== false && basicStore() &&
+      result.routes?.fastest?.opening === "stone" && result.routes?.yield?.opening === "stone" &&
+      ["wood", "iron", "stone"].every(key => input.levels[key] === 10) &&
+      (input.production ?? input.prod)?.every(n => n >= 18000) &&
+      (result.militaryRevision ?? 0) < 10) return true;
   const basicWoodIron = () => input.militaryMode === "WI" && basicStore();
   if (result.day === 1 && !result.refined && input?.career === "store" &&
       input.militaryCount === 2 && String(input.militaryMode) === "2" &&
@@ -2172,7 +2179,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         Number.isFinite(row.milestones?.[label]) ? ui.date(row.milestones[label]) : null);
     if (!milestones.size) add("过章", row => ui.date(row.chapterAt));
     add("达标", row => ui.date(row.readyAt));
-    if (result.barracksReview) {
+    if (day === 1 && columns.some(c => c.row?.plots?.length === 9)) {
       add("前4块", row => compactPlots(row.plots.slice(0, 4)));
       add("后5块", row => compactPlots(row.plots.slice(4)));
     } else if (day === 1 && input.reviewLandCount === 4)
@@ -2249,8 +2256,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     for (const [name, row] of Object.entries(
       day === 1 ? (table?.rows ?? {}) : {},
     )) {
-      if (result.barracksReview || input.reviewLandCount === 4)
-        row.plots = plotSequence(values[name]);
+      row.plots = plotSequence(values[name]);
       const stamps = Object.entries(values[name].marks).map(([n, t]) => [
         n,
         n === "11" && input.reviewLandCount >= 4 ? null : t,
@@ -2894,6 +2900,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       .join("，");
     const fourth = day === 4 && dayFourView({ ...result, routes }, input);
     const detailsOpen = !!panel.querySelector(".economy-details[open]");
+    const plotsOpen = !!panel.querySelector(".north-land-rates[open]");
     const scoreOpen = !!panel.querySelector(".north-rank-split[open]");
     const changesOpen = !!panel.querySelector(".north-rank-changes[open]");
     comparisonRows = undefined;
@@ -3121,15 +3128,33 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
     }
     if (day === 1 && hero && !r.completeReview) {
-      if (input.reviewLandCount === 4 || result.barracksReview) {
-        const plots = plotSequence(r);
+      const plots = plotSequence(r);
+      const full = plots.length === 9;
+      if (full || input.reviewLandCount === 4 || result.barracksReview) {
         const summary = document.createElement("section");
         summary.className = "north-review-plots";
         const title = document.createElement("strong");
         title.textContent = dateLabel(r.end) + " 完成外城开发";
         summary.append(title);
-        const batch = (label, names) => {
+        const batch = (label, names, offset = 0) => {
           const land = document.createElement("span");
+          if (full && !result.barracksReview) {
+            land.className = "north-plot-batch";
+            const title = document.createElement("span");
+            title.textContent = label;
+            land.append(title);
+            names.forEach((name, index) => {
+              const tile = document.createElement("span");
+              tile.className = "north-plot-tile";
+              tile.dataset.resource = name;
+              tile.textContent = name;
+              tile.setAttribute("role", "img");
+              tile.setAttribute("aria-label", "第" + (offset + index + 1) + "块，" + name + "地");
+              land.append(tile);
+            });
+            summary.append(land);
+            return;
+          }
           land.append(label + "　");
           plotGroups(names).forEach((p, i) => {
             const item = document.createElement("span");
@@ -3139,15 +3164,22 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           });
           summary.append(land);
         };
-        if (result.barracksReview) {
+        if (full) {
           batch("第 11 章", plots.slice(0, 4));
-          batch("第 12 章", plots.slice(4));
+          batch("第 12 章", plots.slice(4), 4);
         } else batch("新增顺序", plots);
+        if (full && r.choice?.military?.some(Boolean)) {
+          const row = document.createElement("span");
+          row.textContent = "军屯　" + r.choice.military.map((n, i) =>
+            n ? "木铁石"[i] + n : "").filter(Boolean).join("、");
+          summary.append(row);
+        }
         for (const pool of ["屯田", "紫箱", "蓝箱"]) {
           const text = reviewSupply(r, pool);
           if (pool !== "屯田" && text === "未使用") continue;
           const row = document.createElement("span");
-          row.textContent = pool + "　" + text + (pool === "屯田" && text.includes("保留") ? " 次" : "");
+          const label = pool === "屯田" && full && input.firstFarmCount ? "两天屯田合计" : pool;
+          row.textContent = label + "　" + text + (pool === "屯田" && text.includes("保留") ? " 次" : "");
           summary.append(row);
         }
         hero.querySelector(".time-cards")?.after(summary);
@@ -3155,6 +3187,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         if (landEvents.length && landEvents.every(e => e.rate?.length === 3)) {
           const details = document.createElement("details");
           details.className = "north-land-rates";
+          details.open = plotsOpen;
           const heading = document.createElement("summary");
           heading.textContent = "逐块查看生效时间和时产";
           const hint = document.createElement("p");
@@ -3163,7 +3196,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           for (const [index, event] of landEvents.entries()) {
             const line = document.createElement("div");
             const label = document.createElement("strong");
-            label.textContent = dateLabel(event.t) + " · " + plots[index] +
+            label.textContent = (full ? (index + 1) + ". " : "") + dateLabel(event.t) + " · " + plots[index] +
               " +" + fmt(event.production.find(n => n > 0)) + " 万";
             line.append(label, vec(event.rate));
             details.append(line);
@@ -3403,6 +3436,21 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
+    } else if (opening?.[id] && result.openingComparison?.quarryRush) {
+      const other = freeOpening ? result.routes[id] : opening[id];
+      const { at, delta } = result.openingComparison;
+      const gain = Math.round(delta[id] * (freeOpening ? -1 : 1));
+      const amount = gain === 0 ? "结余相同" : (gain > 0 ? "多 " : "少 ") +
+        Math.abs(gain).toLocaleString("zh-CN") + " 资源";
+      const army = route => route.choice.military
+        .map((n, i) => n === 2 ? "双" + "木铁石"[i] : n ? "木铁石"[i] : "").join("");
+      const harvest = army(r) === army(other) ? "军屯仍为" + army(r) :
+        "军屯从" + army(r) + "换为" + army(other);
+      routeSwitch("data-opening-toggle", "useFreeOpening",
+        freeOpening ? "返回推荐顺序" : "对比自由安排",
+        harvest + "。切换三条路线后，本路线按" + dateLabel(at) + "结算，" + amount + "。",
+        "第12章　" + changeTime(r.chapter12At, other.chapter12At) +
+          "\n外城完成　" + changeTime(r.end, other.end));
     } else if (opening?.[id] && result.openingComparison?.runner) {
       const other = freeOpening ? result.routes[id] : opening[id];
       const { at, delta } = result.openingComparison;
