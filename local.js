@@ -281,13 +281,18 @@ window.northArmyOutdated = (result, input) => {
       !input.reviewLandCount && input.militaryCount === 1 &&
       !["0", "1"].includes(String(input.militaryMode)) &&
       (result.militaryRevision ?? 0) < 5) return true;
-  const basicWoodIron = () => !input.openingOrders && input.outerMode !== "manual" &&
-    input.militaryMode === "WI" && input.levels.palace === 6 &&
+  const basicStore = () => !input.openingOrders && input.outerMode !== "manual" &&
+    input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
     !input.boxes?.some(Boolean) && !input.claimed?.length &&
     !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
     !input.flexCurrent && !input.flexNext && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
+  const basicWoodIron = () => input.militaryMode === "WI" && basicStore();
+  if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
+      ["0", "1", "2", "WS", "IS"].includes(String(input.militaryMode)) &&
+      input.start < input.morning && input.goosePriority !== false && basicStore())
+    return (result.militaryRevision ?? 0) < 8;
   if (result.day === 1 && (result.supplyRevision ?? 0) < 2 && input?.start < input?.morning &&
       input.levels?.palace < 7) {
     const hours = (input.morning - input.start) / 3600000;
@@ -3441,7 +3446,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         else if (!armyNote && opening[id].chapter12At < result.routes[id].chapter12At)
           armyNote = "自由安排可提前通过第12章。";
       }
-      const message = common?.armyStart
+      const harvest = common?.fixedHarvest;
+      const harvestName = { "0": "双木", "1": "双铁", WS: "木石", IS: "铁石" }[harvest];
+      const message = harvestName
+        ? "保留" + harvestName + "军屯。" +
+          (common.earlyQuarry
+            ? "提前升满石工所可更早过第12章。"
+            : harvest.length === 2
+            ? "参考顺序首晚先升石工所。"
+            : "参考顺序中，最速先升科技，收益先升资源建筑。") +
+          timing + "本路线" + balance + "。"
+        : common?.armyStart
         ? armyNote + "两组都按 " + dateLabel(common.at) + " 结算，切换后" + balance + "。"
         : common?.timber
         ? (id === "fastest"
@@ -3460,7 +3475,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
+        harvestName ? (freeOpening ? "返回参考顺序" :
+          common.earlyQuarry ? "对比早升石工所" : "对比自由安排")
+          : common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
           : common?.timber ? (freeOpening ? "返回先升科技" : "对比早升木工所")
           : workshops ? (freeOpening ? "返回第12章优先" : "对比第11章优先")
           : common?.mixed
