@@ -949,6 +949,7 @@ function routeSelection(result, priority) {
   const freeTable = freeOpening && result.openingComparison;
   const comparisonAt = stone?.at ?? freeTable?.at ?? quick?.at ?? result.comparisonAt;
   const manual = freeTable ? freeTable.manual : result.manualComparison;
+  const jointHarvest = freeTable ? freeTable.jointHarvest : result.jointHarvest;
   const armyOption = day === 3 && result.rankingAlternative;
   const routes = {
     ...result.routes,
@@ -966,7 +967,7 @@ function routeSelection(result, priority) {
   return {
     earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
     stoneTable, stone, improved, useInvestment, opening, freeOpening,
-    comparisonAt, manual, armyOption, routes,
+    comparisonAt, manual, jointHarvest, armyOption, routes,
   };
 }
 window.localRender = (root, result, input, selected, troopChecks) => {
@@ -990,7 +991,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   const {
     earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
     stoneTable, stone, improved, useInvestment, opening, freeOpening,
-    comparisonAt, manual, armyOption, routes,
+    comparisonAt, manual, jointHarvest, armyOption, routes,
   } = routeSelection(result, root.dataset.refiningRoute && root.dataset.refiningPriority);
   const esc = (v) =>
     String(v).replace(
@@ -1188,6 +1189,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     key === "自选资源" ? key + fmt(n) + "万" : key + "×" + n).join("、") || "无";
   // Match the native comparison table's ordering, also for sub-unit ties.
   // Older saved comparisons contain totals only and remain readable.
+  const farmSplit = farms => farms.map((n, i) => "木铁石"[i] + n).join(" · ");
   function manualSteps(tip, rows, original) {
     const stamp = day === 4 ? time : dateLabel;
     const amount = n => Math.round(n).toLocaleString("zh-CN");
@@ -1220,6 +1222,11 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       finish.textContent = stamp(plan.end) + " 达标";
       title.append(finish);
       details.append(title);
+      if (original.joint && row.farms) {
+        const split = document.createElement("p");
+        split.textContent = "次日普通屯田改为 " + farmSplit(row.farms);
+        details.append(split);
+      }
       if (original.base.plan) {
         const base = original.base.plan;
         const result = document.createElement("div");
@@ -2356,6 +2363,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         "investment",
         input,
       );
+    if (day === 1 && jointHarvest && key === "investment")
+      comparison += ui.manual("chapter1112", jointHarvest, "investment", input)
+        .replace("data-manual-tip", "data-joint-harvest");
     if (result.unconfirmed)
       comparison =
         '<p class="hint">四种资源产量达标后，请更新库存和任务状态再规划。</p>';
@@ -3547,11 +3557,26 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         tip.before(hint);
       } else if (day === 1 && manual?.alternatives?.[0]?.plan) {
         const pick = tip.querySelector(".manual-pick");
-        if (pick) pick.textContent = "军屯试算 · 查看步骤";
-        hint.textContent = "只调整军屯，按当前升级顺序试算。原设置已保留，重新规划可能换用其他顺序。";
+        if (pick) pick.textContent = manual.base.farms ? "只改军屯 · 查看步骤" : "军屯试算 · 查看步骤";
+        hint.textContent = manual.base.farms
+          ? "次日普通屯田保持 " + farmSplit(manual.base.farms) +
+            "。按全部可行军屯方案中最晚的达标时间结算。"
+          : "按当前升级策略试算，普通屯田可能变化。";
+        hint.textContent += "原设置已保留，重新规划可能换用其他顺序。";
         tip.append(hint);
       } else tip.append(hint);
       manualSteps(tip, steps, manual);
+    }
+    const jointTip = hero?.querySelector("[data-joint-harvest]");
+    if (jointTip && jointHarvest) {
+      const pick = jointTip.querySelector(".manual-pick");
+      if (pick) pick.textContent = "同时调整军屯和普通屯田";
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "当前次日普通屯田为 " + farmSplit(jointHarvest.base.farms) +
+        "。请展开对应步骤核对两种分配，单改军屯无法复现这份安排。原设置已保留。";
+      jointTip.querySelector("summary").after(hint);
+      manualSteps(jointTip, jointHarvest.alternatives, jointHarvest);
     }
     function routeSwitch(attr, flag, label, text, heading, times) {
       const block = document.createElement("div");
