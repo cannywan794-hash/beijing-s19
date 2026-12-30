@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "B66lvlWF95zmXdCXVYQxZn2fYuclPouvQ2VWzDrH73A="], ["opening.html", "bE4uZ9KBvUmlVLdHC1Bqhp0nNcVBc4PbtUEr3/ikVsA="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=dd579c7c376e", "3VecfDduNQASj4i2AIyZ6rvKY8AfB+cJHsQr3gTalhI="], ["assets/browser-plan.js?v=ce1ae4be2bcc", "zhrkvivMLaVDo3pNhDttBaAY4sqdN5XCoJvUmq3hyJc="], ["planner.worker.js?v=ad156f967367", "rRVvlnNnPeHSpFMQU0Abu61J2hpQezu5LEdDTalSUyo="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "z9wiiOfQFCj/OFCcSglvMVcfh4QLzt/BtPmbDW8B3Yo="]];
+var define_MANIFEST_default = [["index.html", "TCsUOWlrVzVB5mfjxweIJeGY7xcX8B8DW1hC+9L9wH0="], ["opening.html", "ocM1zK6u8Wl6D6J0oGP9T0Wy/LF4AuS2wfu/efhdxTc="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=8f6d058be595", "j20Fi+WV2sg6SgKkvCwSzU7v1871sQfbMlIk0Aa5nJ0="], ["assets/browser-plan.js?v=80fdf465b521", "gP30ZbUh0n3zN8Tl5LyYVtujl/1Fw+oHSh1LRyIqmtk="], ["planner.worker.js?v=ae9a9b74a810", "rpqbdKgQ3fQSjNi2ut+UUn7FspKMdspmGxBWtqbISqk="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "z9wiiOfQFCj/OFCcSglvMVcfh4QLzt/BtPmbDW8B3Yo="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "7a363f4dc0ed";
+const name = prefix + "5e354d57b8a7";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -80,7 +80,7 @@ self.addEventListener("activate", (event) => {
         const page = tab.url.split(/[?#]/)[0];
         if (page !== scope + "mobile.html" && page !== scope + "opening.html") continue;
         try {
-          tab.postMessage({ type: "north-planner-ready", version: "1e23c5517558" });
+          tab.postMessage({ type: "north-planner-ready", version: "c0d6660468ef" });
         } catch {
         }
       }
@@ -173,8 +173,15 @@ async function serve(request, key) {
       clearTimeout(timeout);
     }
   }
-  if (key === scope + "index.html" && request.cache !== "reload" && request.cache !== "no-cache" && !new URL(request.url).search)
-    return saved;
+  if (request.cache !== "reload" && request.cache !== "no-cache") {
+    const params = new URL(request.url).searchParams;
+    const keys = Array.from(params.keys());
+    if (key === scope + "index.html" && keys.every((k) => ["from", "isappinstalled", "scene", "clicktime", "enterid"].includes(k)))
+      return saved;
+    const source = (request.referrer || "").split(/[?#]/, 1)[0];
+    if (key === scope + "opening.html" && (source === scope || source === scope + "index.html") && keys.length === 1 && keys[0] === "tool")
+      return saved;
+  }
   const abort = new AbortController();
   let timer;
   const deadline = new Promise((resolve) => {

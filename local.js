@@ -2369,6 +2369,24 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div><div class="alloc-grid">${allocation(r)}</div>${day === 3 ? careerReceipts(r) : ""}</article>
       <article class="card"><div class="card-head"><h2>完整时间轴</h2></div>${landNotice}<div class="timeline">${ui.timeline(points, reference, day + 1, true)}</div></article>`;
   }
+  function taskReceipts(route) {
+    if (!route.ledgerVerified || !Array.isArray(route.taskAudit) || !route.taskAudit.length)
+      return "";
+    const tasks = route.taskAudit;
+    const posted = tasks.filter(task => Number.isFinite(task.at));
+    const total = [0, 1, 2].map(i => posted.reduce((n, task) => n + task.amount[i], 0));
+    const lines = tasks.map(task => {
+      const status = task.previous ? "期初已领" :
+        Number.isFinite(task.at) ? time(task.at) + " 入账" : "未计入";
+      return '<li><b>第' + esc(task.chapter) + '章 · ' + esc(task.name) +
+        ' ' + esc(task.goal) + '级</b><span>' + status + '</span><small>' +
+        vec(task.amount) + ' 万</small></li>';
+    });
+    return '<details class="north-receipts"><summary>任务奖励 · 本次入账 ' +
+      posted.length + ' 项</summary><p>木 / 铁 / 石合计 ' + vec(total) +
+      ' 万</p><small>已包含在「任务与补给」中。期初已领和未计入的奖励不再相加。</small><ul>' +
+      lines.join("") + '</ul></details>';
+  }
   function ledgerSteps(route) {
     const { timeline, economy, start, ledgerVerified } = route;
     const clusters = [];
@@ -3704,6 +3722,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ["期末库存", e.stock],
         ["最终时产", e.finalProduction],
       ]) +
+      taskReceipts(r) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r);
     if (!r.completeReview) panel.append(book);
@@ -3721,6 +3740,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         time(fallback.chapterAt) +
         " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
         "<small>木、铁、石结余，单位万</small>" +
+        taskReceipts(fallback) +
         ledgerSteps(fallback);
       panel.append(forecast);
     }

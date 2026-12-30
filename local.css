@@ -330,6 +330,37 @@
 .local-ledger .north-production {
   border-color: var(--verd);
 }
+.local-ledger .north-receipts {
+  margin-top: 12px;
+  color: inherit;
+  font-size: 14px;
+}
+.north-receipts summary {
+  padding: 12px 0;
+  color: var(--verd);
+  font-weight: 600;
+  cursor: pointer;
+}
+.north-receipts ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.north-receipts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.north-receipts li span {
+  color: var(--verd);
+}
+.north-receipts li small {
+  flex-basis: 100%;
+}
 .local-ledger .offline-warn {
   color: var(--cinnabar, #ad4334);
 }
