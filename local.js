@@ -274,7 +274,8 @@ window.northArmyOutdated = (result, input) => {
         (input.farmCount > 0 && input.farmCount < 5 && result.barracksRevision !== 2);
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
-    return !result.reviewRevision;
+    return !result.reviewRevision ||
+      (input.outerMode !== "manual" && result.reviewRevision < 2);
   if (result.day === 1 && ["craft", "doctor", "army", "runner"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
@@ -2071,13 +2072,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     if (result.barracksReview) {
       add("前4块", row => compactPlots(row.plots.slice(0, 4)));
       add("后5块", row => compactPlots(row.plots.slice(4)));
-    }
+    } else if (day === 1 && input.reviewLandCount === 4)
+      add("后5块", row => compactPlots(row.plots));
     for (const [i, label] of ["木材", "铁矿", "石料"].entries())
       add(label, row => row.economy.stock[i], true);
     add("未用补给", row => row.economy.poolValue, true);
     add("合计", row => row.economy.wealth, true);
     table.classList.add("north-balances");
-    table.createCaption().textContent = result.barracksReview
+    table.createCaption().textContent = result.barracksReview || (day === 1 && input.reviewLandCount === 4)
       ? "过章、外城顺序与结余（万）" : "结算库存与未用补给（万）";
     const descriptions = details.querySelector(".route-descriptions");
     if (descriptions) details.append(descriptions);
@@ -2144,7 +2146,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     for (const [name, row] of Object.entries(
       day === 1 ? (table?.rows ?? {}) : {},
     )) {
-      if (result.barracksReview) row.plots = plotSequence(values[name]);
+      if (result.barracksReview || input.reviewLandCount === 4)
+        row.plots = plotSequence(values[name]);
       const stamps = Object.entries(values[name].marks).map(([n, t]) => [
         n,
         n === "11" && input.reviewLandCount >= 4 ? null : t,
@@ -3034,6 +3037,25 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           (left ? "，保留 " + left + " 次" : "");
         summary.append(harvest);
         hero.querySelector(".time-cards")?.after(summary);
+        const landEvents = r.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"));
+        if (landEvents.length && landEvents.every(e => e.rate?.length === 3)) {
+          const details = document.createElement("details");
+          details.className = "north-land-rates";
+          const heading = document.createElement("summary");
+          heading.textContent = "逐块查看生效时间和时产";
+          const hint = document.createElement("p");
+          hint.textContent = "生效后时产 · 木 / 铁 / 石（万）";
+          details.append(heading, hint);
+          for (const [index, event] of landEvents.entries()) {
+            const line = document.createElement("div");
+            const label = document.createElement("strong");
+            label.textContent = dateLabel(event.t) + " · " + plots[index] +
+              " +" + fmt(event.production.find(n => n > 0)) + " 万";
+            line.append(label, vec(event.rate));
+            details.append(line);
+          }
+          summary.after(details);
+        }
       }
       const learning = r.timeline.filter(e => e.kind === "cost" &&
         (e.key === "goose" || e.key === "square"));
@@ -3247,13 +3269,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ? clock(from) + " → " + clock(to)
         : dateLabel(from) + " → " + dateLabel(to);
     if (opening?.[id] && input.reviewLandCount === 4) {
-      if (id === "rest") {
-        const other = freeOpening ? result.routes.rest : opening.rest;
-        const gain = Math.round(other.comparisonExact - r.comparisonExact);
+      const other = freeOpening ? result.routes[id] : opening[id];
+      const delta = result.openingComparison?.delta?.[id];
+      const gain = Math.round(delta == null ? other.comparisonExact - r.comparisonExact
+        : freeOpening ? -delta : delta);
+      if (id === "rest" || freeOpening || gain || r.chapter12At !== other.chapter12At) {
+        const label = freeOpening ? "返回参考顺序" :
+          other.chapter12At < r.chapter12At ? "查看更早方案" : "查看自由安排";
         routeSwitch(
           "data-opening-toggle", "useFreeOpening",
-          freeOpening ? "返回轮换升级" : "查看更早方案",
-          "第 11 章已完成。按" + dateLabel(comparisonAt) + " 结算，切换后" +
+          label,
+          "第 11 章已完成。按" + dateLabel(result.openingComparison?.at ?? comparisonAt) + " 结算，切换后" +
             (gain ? (gain > 0 ? "多 " : "少 ") + Math.abs(gain).toLocaleString("zh-CN") + " 资源。" : "结余相同。"),
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
