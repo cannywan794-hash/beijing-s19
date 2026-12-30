@@ -975,6 +975,24 @@ body:before,
   background: var(--surface-2);
   border-radius: 6px;
 }
+.north-transfer .north-claimed11 {
+  margin-top: 12px;
+  min-height: 46px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  background: var(--verd-soft);
+  color: var(--verd);
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.north-transfer .north-claimed11 input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--verd);
+}
 .north-transfer footer button {
   flex: 1;
   min-width: 0;

@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-9d6bc2eb14eb";
+  const version = "S19-1227a3b30bbf";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1005,7 +1005,7 @@ window.northSimBackup = ({
     const lands = {};
     let description;
     if (!second && time >= 1440 + 420) {
-      description = "已过次日 07:00，只填时间和日期。请核对领奖后的库存。";
+      description = "已到次日 07:00，不再填入首日屯田等级。请核对领奖后的库存。";
     } else if (!second) {
       rows.forEach((row, i) => { lands["firstFarmLevel" + i] = row[0]; });
       description = "首日屯田取内城最高等级，木 " + rows[0][0] +
@@ -1182,6 +1182,14 @@ window.northSimBackup = ({
     };
   }
   function addSimulationReader(head, second, submit, signal, save) {
+    // 83 also marks 84. The barracks control advances through 85 and 86.
+    // Use the form controls so higher levels and manual undo are preserved.
+    const chapter11 = [82, 83, 85, 86, 87, 88, 89, 90, 91];
+    const claimed = id => byId("claim" + id).checked;
+    function completeChapter11() {
+      for (const id of chapter11)
+        if (!claimed(id)) byId("claim" + (id === 85 ? 86 : id)).click();
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.className = "north-read";
@@ -1218,7 +1226,9 @@ window.northSimBackup = ({
         '<p role="status"></p>' +
         '<label>开服首日<input type="date" required></label>' +
         '<div aria-live="polite"></div><section></section>' +
-        '<p>确认后替换以上参数，保留库存、产量和任务进度。请按实际情况重新规划。</p>' +
+        '<label class="north-claimed11" hidden><input type="checkbox">' +
+        '我已领完第 11 章奖励</label>' +
+        '<p aria-live="polite"></p>' +
         '<footer><button type="button" autofocus>取消</button>' +
         '<button type="button" class="north-next">确认填入</button></footer>';
       const source = dialog.querySelector("select");
@@ -1230,12 +1240,25 @@ window.northSimBackup = ({
         source.append(option);
       });
       if (preferred) source.value = preferred;
-      const start = dialog.querySelector("input");
+      const start = dialog.querySelector('input[type="date"]');
+      const complete = dialog.querySelector(".north-claimed11 input");
+      const note = dialog.querySelector("p:last-of-type");
       const apply = dialog.querySelector(".north-next");
       const info = dialog.querySelector('[role="status"]');
       const schedule = dialog.querySelector("div");
       const summary = dialog.querySelector("section");
       let selected, preview, edited = false;
+      function explain() {
+        if (complete.parentElement.hidden || !complete.checked) {
+          note.textContent = "保留库存、产量和任务进度。请按实际情况重新规划。";
+          return;
+        }
+        note.textContent = "补齐第 11 章任务和领奖记录。时产请包含内城两块 6 级地。" +
+          (preview.day === 1 && preview.clock >= "07:00"
+            ? "前 4 块外城地也计入时产，只规划后 5 块。"
+            : "次日 07:00 前仍规划 9 块新增地。");
+      }
+      complete.onchange = explain;
       function refresh() {
         if (!preview) return;
         const at = shiftDate(start.value, preview.day);
@@ -1251,8 +1274,10 @@ window.northSimBackup = ({
         catch { result = { error: unreadable }; }
         preview = result.error ? null : result;
         apply.disabled = true;
-        start.parentElement.hidden = schedule.hidden = summary.hidden =
-          dialog.querySelector("p:last-of-type").hidden = !preview;
+        start.parentElement.hidden = schedule.hidden = summary.hidden = note.hidden = !preview;
+        complete.checked = false;
+        complete.parentElement.hidden = second || preview?.chapter !== 12 || chapter11.every(claimed);
+        explain();
         if (!preview) {
           info.textContent = result.error;
           return;
@@ -1300,9 +1325,12 @@ window.northSimBackup = ({
           input.dispatchEvent(new Event("input", { bubbles: true }));
           input.dispatchEvent(new Event("change", { bubbles: true }));
         }
+        const markDone = !complete.parentElement.hidden && complete.checked;
+        if (markDone) completeChapter11();
         close();
-        report(changes.length && save?.() === false
+        report((changes.length || markDone) && save?.() === false
           ? "本页已填入，保存失败。请查看会话状态。"
+          : markDone ? "已标记第 11 章全部领奖，请核对当前库存和产量。"
           : "已核对「" + name + "」推演。请确认库存、产量和任务进度。");
       };
       signal.addEventListener("abort", close);

@@ -247,6 +247,11 @@ window.northCapitalChanged = input =>
 
 // Keep older sessions readable. Revision 3 separates today's automatic
 // military split from the recurring choice for later days.
+// Before the reset an already completed chapter still opens four plots.
+function chapter11Done(input) {
+  return input.reviewLandCount >= 4 ||
+    [82,83,85,86,87,88,89,90,91].every(id => input.claimed?.includes(id));
+}
 window.northArmyOutdated = (result, input) => {
   if (result.day === 2)
     return (
@@ -273,9 +278,12 @@ window.northArmyOutdated = (result, input) => {
       return !result.barracksReview ||
         (input.farmCount > 0 && input.farmCount < 5 && result.barracksRevision !== 2);
   }
+  if (result.day === 1 && input?.start < input?.morning && !input.reviewLandCount &&
+      chapter11Done(input)) return !result.innerReviewRevision;
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision ||
-      (input.outerMode !== "manual" && result.reviewRevision < (input.boxes?.some(Boolean) ? 4 : 3));
+      (input.outerMode !== "manual" && result.reviewRevision <
+        (input.militaryCount === 2 && input.militaryMode === "exclude" ? 5 : input.boxes?.some(Boolean) ? 4 : 3));
   if (result.day === 1 && ["craft", "doctor", "army", "runner"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
@@ -1518,7 +1526,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const first = e.title === "完成第11章";
         const goal = first ? 4 : 9;
         if (taken >= goal) continue;
-        points.push({
+        if (!first || !chapter11Done(input)) points.push({
           ...e,
           title: first ? "完成第11章，领取木铁各一块6级内城地" : e.title,
         });
@@ -2265,7 +2273,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       row.plots = plotSequence(values[name]);
       const stamps = Object.entries(values[name].marks).map(([n, t]) => [
         n,
-        n === "11" && input.reviewLandCount >= 4 ? null : t,
+        n === "11" && chapter11Done(input) ? null : t,
       ]);
       row.milestones = Object.fromEntries(
         stamps.map(([n, t]) => ["第" + Number(n) + "章", t]),
@@ -2332,7 +2340,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       ? [14, 15].map((n) => ["第" + n + "章", r.marks[n] ?? null])
       : Object.entries(r.marks).map(([n, t]) => ["第" + Number(n) + "章", t]);
     if (result.unconfirmed) marks.push(["第14章", null], ["第15章", null]);
-    if (day === 1 && input.reviewLandCount >= 4 && marks.length)
+    if (day === 1 && chapter11Done(input) && marks.length)
       marks[0][1] = undefined;
     if (day === 1)
       marks.unshift([
@@ -2766,7 +2774,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           else line(name, first, second);
         };
         for (const n of [[], [11, 12], [13], [14, 15], [16, 17]][day]) {
-          if (n === 11 && input.reviewLandCount >= 4) continue;
+          if (n === 11 && chapter11Done(input)) continue;
           pair("第" + n + "章", a.marks?.[n], b.marks?.[n]);
         }
         const describeArmy = counts =>
@@ -3627,6 +3635,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             ? "第12章均在 " + clock(r.chapter12At) + " 通过"
             : "第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At));
       }
+      if (chapter11Done(input))
+        heading = "第11章已完成\n" + heading.split("\n").at(-1);
       if (common?.buffered) {
         heading = r.chapter12At === otherPlan.chapter12At
           ? "第12章仍在 " + clock(r.chapter12At) + " 通过，晨间升级顺序改变"
@@ -3701,7 +3711,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           ? freeOpening ? "返回铁匠铺优先"
             : common.mixed === "quarry" ? "对比先升石工所" : "对比自由安排"
           : freeOpening
-          ? (result.barracksReview ? "返回参考顺序" : common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
+          ? (result.barracksReview || chapter11Done(input) ? "返回参考顺序" : common?.buffered ? "返回稳妥安排" : optional ? "返回原顺序" : "返回第11章优先")
           : optional && otherPlan.chapter12At < r.chapter12At
             ? "查看更早方案" : "查看自由安排",
         message,
