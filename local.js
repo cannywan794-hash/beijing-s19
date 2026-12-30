@@ -2,17 +2,24 @@
 // Day four saves every field present when the form is initialized. Only
 // send the extra baseline levels when the player includes these branches.
 window.northAdvancedRank = (() => {
-  const names = ["抵魏", "御蜀", "当吴", "卫乱", "钩行阵", "偃月阵", "坚盾", "重建"];
+  const names = ["抵魏", "御蜀", "当吴", "卫乱", "钩行阵", "偃月阵", "坚盾", "重建",
+    "伐魏", "破蜀", "征吴", "讨乱"];
   const ids = names.map((_, i) => i + 20);
   const limit = id => id === 24 || id === 25 ? 1 : 10;
+  const activeIds = find => ids.filter(id => id < 28 || !!find("rank" + id)?.value);
   function mount(container) {
     const box = document.createElement("div");
     box.className = "north-advanced-rank";
-    box.innerHTML = '<label><input type="checkbox" id="rankAdvanced">试算坚盾与重建</label>' +
-      '<div class="north-advanced-fields" hidden><p>填当前等级，未研究填 0。先升固守、强攻，再补齐下方前六项各 1 级。仅计算新增繁荣。</p>' +
-      '<div class="mgrid c3">' + ids.map((id, i) =>
+    box.innerHTML = '<label><input type="checkbox" id="rankAdvanced">试算进阶科技</label>' +
+      '<div class="north-advanced-fields" hidden><p>填写当前等级，未研究填 0。四项抵御可升至 10 级，前六项至少各 1 级后才会试算坚盾与重建。</p>' +
+      '<div class="mgrid c3">' + ids.slice(0, 8).map((id, i) =>
         '<label class="mini"><span>' + names[i] + '</span><input id="rank' + id +
         '" type="number" inputmode="numeric" min="0" max="' + limit(id) + '" value="0"></label>'
+      ).join("") + '</div><p class="north-optional-note">下列科技只选游戏中已解锁的项目。可研究但尚未升级时选 0 级，未解锁保留「不计入」。</p>' +
+      '<div class="mgrid c3">' + ids.slice(8).map(id =>
+        '<label class="mini"><span>' + names[id - 20] + '</span><select id="rank' + id +
+        '"><option value="">不计入</option>' + Array.from({length: 11}, (_, n) =>
+          '<option value="' + n + '">' + n + ' 级</option>').join("") + '</select></label>'
       ).join("") + '</div></div>';
     container.append(box);
     const enabled = box.querySelector("#rankAdvanced");
@@ -23,8 +30,9 @@ window.northAdvancedRank = (() => {
   function validate(input, check, error) {
     const lv = input.techLevels;
     if (!lv || !(20 in lv)) return;
-    for (const id of ids) check(lv[id], 0, limit(id), "rank" + id, names[id - 20]);
-    if (!ids.some(id => lv[id] > 0)) return;
+    for (const id of ids) if (id < 28 || id in lv)
+      check(lv[id], 0, limit(id), "rank" + id, names[id - 20]);
+    if (!ids.some(id => lv[id] > 0 || (id >= 28 && id in lv))) return;
     if (!(input.trainingLevel >= 1) && lv[16] == null)
       error("rankTraining", "已研究进阶科技，请核对精训营等级（至少1级）");
     for (const id of [18, 19]) if (!(lv[id] >= 1))
@@ -33,7 +41,7 @@ window.northAdvancedRank = (() => {
       for (const id of ids.slice(0, 6)) if (!(lv[id] >= 1))
         error("rank" + id, "坚盾或重建已研究，请核对" + names[id - 20] + "等级（至少1级）");
   }
-  return { ids, mount, validate };
+  return { ids, activeIds, mount, validate };
 })();
 
 // The original form saves all fields with an id. Render the optional orders
@@ -317,6 +325,8 @@ window.northArmyOutdated = (result, input) => {
           input.milFarm4 > 0 &&
           input.balanceAllocation))
     );
+  const rank = result.routes?.ranking?.ranking;
+  if (result.day === 4 && rank?.basicGain != null && !rank.optionalResearch) return true;
   if (result.day !== 4 || result.militaryRevision >= 6) return false;
   if (
     input?.chapter === 16 &&
@@ -2789,7 +2799,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           note.textContent = extra > 0
             ? "同一军屯安排下，计入进阶科技比常规方案多 " + extra.toLocaleString("zh-CN") +
               " 繁荣。展开上方明细核对起始等级。"
-            : "已试算坚盾与重建，未找到分数更高的方案，保留常规升级顺序。";
+            : "已试算进阶科技，未找到分数更高的方案，保留常规升级顺序。";
+          if (r.ranking.optionalResearch?.length)
+            note.textContent += " 已按解锁状态试算" + r.ranking.optionalResearch
+              .map(item => item.name + "（当前 " + item.level + " 级）").join("、") + "。";
           detail.append(note);
         }
         if (r.ranking.idleLoss) {

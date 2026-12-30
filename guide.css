@@ -21,8 +21,13 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+.north-advanced-fields .north-optional-note {
+  margin-top: 14px;
+}
+#workspaceShell #rankingBaselines .north-advanced-fields select,
 #workspaceShell #rankingBaselines .mini input[type=number] {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   font-size: 16px;
 }
