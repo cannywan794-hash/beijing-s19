@@ -406,6 +406,10 @@
   --north-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
   --north-red: #a63b29;
   --north-shadow: 0 2px 9px #3f2c1108;
+  --north-on-verd: #fffaf0;
+}
+:root[data-theme="dark"] {
+  --north-on-verd: #101e1a;
 }
 body.has-sessions {
   padding-left: 0 !important;
@@ -529,6 +533,20 @@ body:before,
   margin: 0;
   color: #433b2d;
 }
+[data-theme="dark"] .north-banner {
+  color: var(--ink);
+  border-color: var(--hair-strong);
+  background-color: #202c28;
+  background-image:
+    linear-gradient(90deg, #182420fa, #182420e6 55%, #182420a6),
+    url("./assets/banner.jpg");
+}
+[data-theme="dark"] .north-banner div {
+  color: var(--bronze);
+}
+[data-theme="dark"] .north-banner p {
+  color: var(--ink-2);
+}
 .north-storage-blocked #sessionWarning {
   display: none !important;
 }
@@ -581,6 +599,15 @@ body:before,
   margin-top: 5px;
   border-color: var(--bronze);
   background: #fff8ea;
+}
+[data-theme="dark"] .north-phase [role="group"],
+[data-theme="dark"] .north-clock-tip button {
+  background: var(--surface-2);
+}
+[data-theme="dark"] .north-phase button[aria-pressed="true"] {
+  background: var(--verd);
+  border-color: var(--verd);
+  color: var(--north-on-verd);
 }
 .north-morning {
   margin: 12px 0 0;
@@ -1082,6 +1109,13 @@ body:before,
   height: 44px;
   font-size: 24px;
   padding: 0 6px;
+}
+#northTheme {
+  margin-left: auto;
+  padding-inline: 10px;
+  width: auto;
+  font-size: 14px;
+  color: var(--verd);
 }
 @media (max-width: 375px) {
   .north-tools a { font-size: 14px; padding-inline: 6px; }
@@ -1901,7 +1935,7 @@ body:before,
 }
 #workspaceShell .north-gain-bar button,
 #workspaceShell .north-taken button {
-  color: #8b3324;
+  color: var(--error);
   border: none;
   padding: 6px 10px;
   min-height: 40px;
@@ -1947,17 +1981,18 @@ body:before,
 }
 #workspaceShell .north-gain-pair input[data-arrival]:enabled:invalid,
 #workspaceShell .north-gain-time input:enabled:invalid {
-  border-color: #a33c2a;
-  outline-color: #a33c2a;
-  background-color: #fff4de;
+  border-color: var(--error);
+  outline-color: var(--error);
+  background-color: var(--error-bg);
+  color: var(--error);
 }
 #workspaceShell .north-gain-pair label:nth-child(5):last-child {
   grid-column: 1 / -1;
 }
 #workspaceShell .north-steps .in-card .seasonal-day input:disabled,
 #workspaceShell .north-steps .in-card .north-gain input:disabled {
-  background-color: #f1eee8;
-  color: #716c63;
+  background-color: var(--surface-2);
+  color: var(--muted);
 }
 #workspaceShell .north-gain-time input {
   width: 48%;
@@ -1975,9 +2010,9 @@ body:before,
 }
 #workspaceShell .north-gain-note.north-expired,
 #workspaceShell .north-gain .north-expired {
-  color: #8b3324;
-  background: #fff4de;
-  border-left: 3px solid #ac5435;
+  color: var(--error);
+  background: var(--error-bg);
+  border-left: 3px solid var(--error);
   padding: 8px 10px;
   font-weight: 500;
 }
@@ -2270,7 +2305,7 @@ body:before,
   background: var(--verd);
   border: none;
   border-radius: 8px;
-  color: #fffaf0;
+  color: var(--north-on-verd);
   font-size: 15px;
   cursor: pointer;
 }
@@ -2286,7 +2321,7 @@ body:before,
   background: transparent;
 }
 .north-trial-shortcuts button[aria-pressed="true"] {
-  color: #fffaf0;
+  color: var(--north-on-verd);
   background: var(--verd);
   font-weight: 600;
 }

@@ -350,7 +350,8 @@
   const tools = document.createElement("dialog");
   tools.className = "north-tools";
   tools.innerHTML =
-    '<form method="dialog"><b>开荒工具箱</b><button aria-label="关闭工具箱">×</button></form>' +
+    '<form method="dialog"><b>开荒工具箱</b><button type="button" id="northTheme"></button>' +
+    '<button aria-label="关闭工具箱" autofocus>×</button></form>' +
     Object.entries(stages)
       .map(
         ([id, [title, subtitle]]) =>
@@ -385,7 +386,20 @@
   tools.setAttribute("aria-labelledby", "northToolTitle");
   const toolTitle = tools.querySelector("b");
   toolTitle.id = "northToolTitle";
+  // Use the session control so both entry points share the saved preference
+  // and its fallback when the browser disallows persistent storage.
+  const theme = byId("northTheme");
+  function updateThemeAction() {
+    theme.hidden = !byId("themeToggle");
+    theme.textContent = document.documentElement.dataset.theme === "dark"
+      ? "切换浅色" : "切换深色";
+  }
+  theme.onclick = () => {
+    byId("themeToggle")?.click();
+    updateThemeAction();
+  };
   function openTools(stagesOnly = false) {
+    updateThemeAction();
     toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
     feedback.hidden = stagesOnly;
     offline.hidden = stagesOnly || !offline.textContent;

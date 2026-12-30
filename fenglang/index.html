@@ -142,8 +142,32 @@ dialog.north-share {
   max-height: 90vh;
   overflow: auto;
   margin: 0;
-  background: #fffefa;
+  background: var(--surface, #fffefa);
   box-shadow: 0 0 0 100vmax #19272599;
+}
+/* The atlas and planner use different palettes. Keep the QR image unfiltered. */
+[data-theme="dark"] dialog.north-share,
+[data-theme="dark"] .north-share form {
+  color-scheme: dark;
+  background: var(--surface);
+  color: var(--ink, var(--text));
+  border-color: var(--hair-strong, var(--line));
+}
+[data-theme="dark"] .north-share :is(input, button) {
+  color: inherit;
+  background: var(--surface-2, var(--control));
+  border-color: var(--hair-strong, var(--line));
+}
+[data-theme="dark"] .north-share div button:first-child {
+  color: #fff;
+  background: #a33b2a;
+}
+[data-theme="dark"] .north-share p {
+  color: var(--muted);
+}
+[data-theme="dark"] .north-share a,
+[data-theme="dark"] .north-share [role="status"] {
+  color: var(--verd, var(--gold));
 }
 </style></head><body>
 <header class="site-header"><a class="brand" href="#atlas" aria-label="封狼居胥图鉴首页"><span>封狼居胥</span><small>图鉴</small></a><nav aria-label="攻略导航"><button data-page="atlas" class="active">军机图鉴</button><button data-page="bonds">羁绊图鉴</button><button data-page="heroes">武将与战法</button><button data-page="rewards">通关奖励</button></nav><div class="header-tools"><button id="theme-toggle" aria-label="切换为浅色主题" title="切换为浅色主题" aria-pressed="false">☀</button><a href="../#guide">返回指引</a><button data-share>分享</button></div></header>

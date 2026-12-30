@@ -100,6 +100,30 @@ dialog.north-share {
   max-height: 90vh;
   overflow: auto;
   margin: 0;
-  background: #fffefa;
+  background: var(--surface, #fffefa);
   box-shadow: 0 0 0 100vmax #19272599;
+}
+/* The atlas and planner use different palettes. Keep the QR image unfiltered. */
+[data-theme="dark"] dialog.north-share,
+[data-theme="dark"] .north-share form {
+  color-scheme: dark;
+  background: var(--surface);
+  color: var(--ink, var(--text));
+  border-color: var(--hair-strong, var(--line));
+}
+[data-theme="dark"] .north-share :is(input, button) {
+  color: inherit;
+  background: var(--surface-2, var(--control));
+  border-color: var(--hair-strong, var(--line));
+}
+[data-theme="dark"] .north-share div button:first-child {
+  color: #fff;
+  background: #a33b2a;
+}
+[data-theme="dark"] .north-share p {
+  color: var(--muted);
+}
+[data-theme="dark"] .north-share a,
+[data-theme="dark"] .north-share [role="status"] {
+  color: var(--verd, var(--gold));
 }

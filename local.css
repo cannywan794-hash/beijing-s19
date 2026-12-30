@@ -15,7 +15,7 @@
 }
 .offline-help {
   max-width: min(490px, 90vw);
-  background: var(--paper, #fffcf5);
+  background: var(--surface, #fffcf5);
   color: var(--ink);
   border: 1px solid var(--line);
   padding: 26px;
