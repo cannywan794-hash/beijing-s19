@@ -191,6 +191,10 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
 }
+.offline-refine .north-review-search {
+  grid-column: 1 / -1;
+  line-height: 1.55;
+}
 .offline-refine [data-local-more] {
   min-height: 44px;
 }

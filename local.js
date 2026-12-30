@@ -275,7 +275,7 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 1 && input?.reviewLandCount === 4 && input.start >= input.morning)
     return !result.reviewRevision ||
-      (input.outerMode !== "manual" && result.reviewRevision < 2);
+      (input.outerMode !== "manual" && result.reviewRevision < 3);
   if (result.day === 1 && ["craft", "doctor", "army", "runner"].includes(input?.career) &&
       input.start < input.morning && input.levels?.palace === 6 &&
       !input.reviewLandCount && input.militaryCount === 1 &&
@@ -2618,6 +2618,19 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }
         const describeArmy = counts =>
           counts?.map((n, i) => n ? "木铁石"[i] + n : "").join("");
+        if (day === 1 && input.reviewLandCount === 4) {
+          const harvest = route => {
+            const counts = [0, 0, 0];
+            for (const e of route.timeline)
+              if (e.pool === "屯田") counts[e.resource] += e.count;
+            const left = route.economy.unused["屯田"];
+            return describeArmy(counts) + (left ? "余" + left : "");
+          };
+          const before = harvest(a), after = harvest(b);
+          if (before !== after) line("屯田", before, after);
+          const old = compactPlots(plotSequence(a)), next = compactPlots(plotSequence(b));
+          if (old !== next) line("后5块", old, next);
+        }
         if (day === 4) {
           const draws = (input.events ?? []).filter(e =>
             e.key === "military" && e.count && e.t >= input.start &&
@@ -3633,6 +3646,16 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           ? "<small>" + (result.refined ? "已完成扩展搜索" : "初次规划") +
             (result.dailyChecks && !r.ranking ? " · 跨日军屯试算 " + Number(result.dailyChecks) + " 次" : "") + "</small>"
           : '<button type="button" class="secondary" data-local-more>继续优化</button><small role="status" data-refine-status></small>') +
+        (result.reviewSearch
+          ? '<small class="north-review-search">两种作息共推演 ' +
+            Number(result.reviewSearch.count).toLocaleString("en-US") + ' 条可行路线' +
+            (result.reviewSearch.splits > 1 ? '，含 ' + Number(result.reviewSearch.splits) + ' 种屯田分配' : '') +
+            (result.reviewSearch.military > 1 ? '、' + Number(result.reviewSearch.military) + ' 种军屯组合' : '') +
+            '。</small>'
+          : result.canSearchReview && !counterpart
+          ? '<small class="north-review-search">继续优化会逐一比较木、铁、石的升级顺序' +
+            (input.farmCount ? '和剩余屯田的分配' : '') + '。</small>'
+          : "") +
         '</div><p class="offline-note">' +
         (day === 4 && r.ranking
           ? "冲榜只看截止前的新增繁荣。过章时间和资源收益请切换到其他路线查看。"
