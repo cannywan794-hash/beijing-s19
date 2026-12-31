@@ -324,6 +324,14 @@ window.northArmyOutdated = (result, input) => {
     !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
+  if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
+      input.militaryMode === "exclude" && !input.localOpening && input.goosePriority !== false &&
+      (result.militaryRevision ?? 0) < 11 && basicStore() &&
+      input.stock?.[0] >= 270000 && input.stock[1] >= 270000 && input.stock[2] < 360000) {
+    const hours = (input.morning / 60000 - 420 - Math.floor(input.start / 60000)) / 60;
+    const stone = input.stock[2] + hours * (input.production ?? input.prod)?.[2];
+    if (hours > 0 && Math.abs(stone - 360000) <= 41500) return true;
+  }
   if (result.day === 1 && !result.refined && input?.career === "store" &&
       input.militaryCount === 2 && ["auto", "WI"].includes(input.militaryMode) && !input.localOpening &&
       input.start < input.morning && input.goosePriority !== false && basicStore() &&
@@ -841,7 +849,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -3701,7 +3709,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
-    } else if (opening?.[id] && result.openingComparison?.quarryRush) {
+    } else if (opening?.[id] && (result.openingComparison?.quarryRush || result.openingComparison?.midnightStone)) {
       const other = freeOpening ? preferredHarvest(result, id) : opening[id];
       const { at, delta } = result.openingComparison;
       const gain = Math.round(delta[id] * (freeOpening ? -1 : 1));
@@ -3716,6 +3724,28 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         harvest + "。切换三条路线后，本路线按" + dateLabel(at) + "结算，" + amount + "。",
         "第12章　" + changeTime(r.chapter12At, other.chapter12At) +
           "\n外城完成　" + changeTime(r.end, other.end));
+      if (result.openingComparison.midnightStone && id !== "rest" &&
+          routes.rest.chapter12At < r.chapter12At) {
+        const earlier = (r.chapter12At - routes.rest.chapter12At) / 60000;
+        const diff = routes.rest.comparisonValue - r.comparisonValue;
+        const note = document.createElement("div");
+        note.className = "offline-refine north-route-switch";
+        note.innerHTML = '<div><strong></strong><small></small></div>' +
+          '<button class="secondary" type="button" data-earlier-rest>查看拒绝熬夜</button>';
+        note.querySelector("strong").textContent = "拒绝熬夜早 " + earlier + " 分钟过第 12 章";
+        note.querySelector("small").textContent = dateLabel(routes.rest.chapter12At) +
+          " 过章，按" + dateLabel(comparisonAt) + "结算，" +
+          (diff === 0 ? "结余相同" : (diff > 0 ? "多 " : "少 ") +
+            Math.abs(diff).toLocaleString("zh-CN") + " 资源") + "。";
+        note.querySelector("button").onclick = event => {
+          event.stopPropagation();
+          if (root.dataset.state === "stale") return;
+          const tab = '[data-economic-route="noNight"]';
+          panel.querySelector(tab).click();
+          panel.querySelector(tab).focus();
+        };
+        hero.querySelector(".time-cards").after(note);
+      }
     } else if (opening?.[id] && result.openingComparison?.runner) {
       const other = freeOpening ? result.routes[id] : opening[id];
       const { at, delta } = result.openingComparison;
