@@ -1702,6 +1702,7 @@ window.northSimBackup = ({
   let dispose = () => {};
   let first = true;
   window.northGuide = (id, session, save) => {
+    window.northGuide.activeSession = session;
     dispose();
     for (const link of tools.querySelectorAll("[data-stage]")) {
       if (link.dataset.stage === id) link.setAttribute("aria-current", "page");
