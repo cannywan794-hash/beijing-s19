@@ -59,6 +59,14 @@ dialog.north-share {
   box-shadow: 0 4px 18px #31221520;
   border-radius: 8px;
 }
+.north-share img[hidden] {
+  display: none;
+}
+.north-share .share-qr {
+  width: 180px;
+  max-width: 100%;
+  image-rendering: pixelated;
+}
 .north-share p {
   font-size: 14px;
   color: #625d53;
