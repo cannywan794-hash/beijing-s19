@@ -203,10 +203,16 @@ window.northOpeningInput = input => {
     const attempt = attempts.get(name) || 0;
     if (attempt) url.searchParams.set("retry", attempt);
     let timer;
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Error("下载超时")), 15000);
-    });
-    const data = Promise.race([import(url.href), timeout])
+    // Embedded tables wait behind the engine in a single response. Their
+    // loader tracks stalled downloads, including when a backup is running.
+    let request = import(url.href);
+    if (!document.documentElement.hasAttribute("data-embedded")) {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error("下载超时")), 15000);
+      });
+      request = Promise.race([request, timeout]);
+    }
+    const data = request
       .then((module) => decode(module.default))
       .catch(() => {
         cached.delete(name);
