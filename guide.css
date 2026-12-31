@@ -2506,6 +2506,31 @@ dialog.north-route-picker {
   accent-color: var(--verd);
 }
 .north-mill div { display: flex; flex-wrap: wrap; gap: 8px; }
+.north-mill .mill-gaps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+.mill-gaps span { grid-column: 1 / -1; }
+.mill-gaps small { display: block; font-size: 13px; color: var(--ink-2); }
+#workspaceShell .mill-gaps button { min-width: 0; font-size: 16px; }
+#workspaceShell .mill-gaps button[aria-pressed="true"] {
+  color: var(--verd);
+  border-color: currentColor;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-weight: 700;
+}
+.north-mill ol {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.north-mill li { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.north-mill li + li { margin-top: 4px; }
+.north-mill li b { color: var(--verd); }
 #workspaceShell .north-mill button {
   flex: 1 1 88px;
   min-height: 44px;

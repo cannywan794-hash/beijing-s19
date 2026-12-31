@@ -982,6 +982,34 @@ function routeSelection(result, priority) {
     comparisonAt, manual, jointHarvest, armyOption, routes,
   };
 }
+// Only mill payments move within an engine-validated, constant-rate window.
+const millGaps = [15, 20, 25, 30, 45, 60];
+window.northMillSchedule = (base, at = base.millAt, gap = base.millGap || 0) => {
+  if (!base.millWindow) return base;
+  const { first, last } = base.millWindow;
+  const start = base.timeline[first].t;
+  const end = base.timeline[last].t;
+  if (!Number.isInteger(at) || at <= start || at > end || (at - start) % 60000)
+    return base;
+  const step = gap * 60000;
+  if (gap && (!millGaps.includes(gap) || start + step !== at || at + step > end))
+    return base;
+  let batch = at;
+  const timeline = base.timeline.slice();
+  for (let i = first; i < last; i++) {
+    const e = timeline[i];
+    if (e.t > batch) {
+      batch = Math.max(e.t, batch + step);
+      // Don't leave a short visit immediately before the fixed last payment.
+      if (batch + step > end) batch = end;
+    }
+    if (batch === e.t) continue;
+    const hours = (batch - e.t) / 3600000;
+    const stock = e.stock.map((v, j) => v + e.rate[j] * hours);
+    timeline[i] = { ...e, t: batch, stock };
+  }
+  return { ...base, timeline, millAt: at, millGap: gap };
+};
 window.localRender = (root, result, input, selected, troopChecks) => {
   const { day, candidates, limit } = result;
   if (!comparisonScopes.has(root))
@@ -2759,69 +2787,78 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       })
       .join("");
   }
-  // Only the mill payments move. The engine has checked that no other
-  // event, rate change or storage limit can intervene in this interval.
-  function millSchedule(base) {
-    const { first, last } = base.millWindow;
-    const start = base.timeline[first].t;
-    const end = base.timeline[last].t;
-    const at = base.millAt;
-    if (!Number.isInteger(at) || at <= start || at > end || (at - start) % 60000)
-      return base;
-    const timeline = base.timeline.map((event, i) => {
-      if (i < first || i >= last || event.t >= at) return event;
-      const hours = (at - event.t) / 3600000;
-      const stock = event.stock.map((v, j) => v + event.rate[j] * hours);
-      return { ...event, t: at, stock };
-    });
-    return { ...base, timeline };
-  }
   function millControls(base, route, key) {
     const { first, last } = base.millWindow;
     const start = base.timeline[first].t;
     const end = base.timeline[last].t;
     const selected = route.timeline[first].t;
-    const steps = base.timeline.slice(first, last + 1);
+    const minutes = (end - start) / 60000;
+    const gaps = millGaps.filter(g => g * 2 <= minutes);
+    const savedGap = route === base ? 0 : route.millGap || 0;
+    let gap = savedGap;
     const box = document.createElement("section");
     box.className = "north-mill";
     box.innerHTML =
       '<strong>第二磨坊 · 可集中升级</strong>' +
-      '<p>首批可在 ' + dateLabel(start) + ' 至 ' + dateLabel(end) +
-      ' 之间操作。木铁石产量、过章时间和结算不变。</p>' +
-      '<label>首批时间 <output></output>' +
+      '<p>最早可升 ' + dateLabel(start) + '<br>升满时间 ' + dateLabel(end) +
+      '<br>过章时间和结算不变。</p>' +
+      (gaps.length ? '<div class="mill-gaps" role="group" aria-label="最短操作间隔">' +
+        '<span>最短间隔（分钟）<small>从最早可升时刻开始计时</small></span>' +
+        gaps.map(g => '<button class="secondary" type="button" aria-label="' + g +
+          ' 分钟" data-mill-gap="' + g + '">' + g + '</button>').join("") + '</div>' : '') +
+      '<label>首批时间' + (gaps.length ? '（拖动取消间隔）' : '') +
       '<input type="range" min="0" step="1" aria-label="第二磨坊首批时间"></label>' +
+      '<output aria-live="polite"></output><ol data-mill-preview aria-label="升级批次预览"></ol>' +
       '<div><button class="secondary" type="button" data-mill-apply>应用时间</button>' +
       '<button class="secondary" type="button" data-mill-all></button></div>';
     const field = box.querySelector("input");
     const apply = box.querySelector("[data-mill-apply]");
     const merge = box.querySelector("[data-mill-all]");
-    field.max = (end - start) / 60000;
-    field.value = (selected - start) / 60000;
+    const choices = box.querySelectorAll("[data-mill-gap]");
+    field.max = minutes;
     const picked = () => start + Number(field.value) * 60000;
     function preview() {
       const at = picked();
-      const level = steps.findLast((e) => e.t <= at).level;
-      const count = new Set(steps.map((e) => Math.max(at, e.t))).size;
-      const label = dateLabel(at) + " 升至 " + level + " 级，共 " + count + " 批";
+      const plan = window.northMillSchedule(base, at, gap);
+      const batches = new Map();
+      for (const e of plan.timeline.slice(first, last + 1)) batches.set(e.t, e.level);
+      const label = dateLabel(at) + " 升至 " + batches.get(at) + " 级，共 " + batches.size + " 批";
       box.querySelector("output").textContent = label;
+      box.querySelector("[data-mill-preview]").innerHTML = Array.from(batches, ([t, level]) =>
+        "<li>" + dateLabel(t) + " <b>升至 " + level + " 级</b></li>").join("");
       field.setAttribute("aria-valuetext", label);
-      apply.disabled = at === selected;
+      for (const button of choices)
+        button.setAttribute("aria-pressed", String(+button.dataset.millGap === gap));
+      apply.disabled = at === selected && gap === savedGap;
     }
-    field.addEventListener("north:reset", () => {
+    function reset() {
+      gap = savedGap;
       field.value = (selected - start) / 60000;
       preview();
-    });
+    }
+    for (const button of choices) button.onclick = () => {
+      if (root.dataset.state === "stale") return;
+      const value = +button.dataset.millGap;
+      gap = gap === value ? 0 : value;
+      field.value = gap;
+      preview();
+    };
+    field.addEventListener("north:reset", reset);
     field.oninput = field.onchange = (event) => {
       event.stopPropagation();
-      if (root.dataset.state !== "stale") preview();
+      if (root.dataset.state === "stale") return;
+      gap = 0;
+      preview();
     };
     box.onclick = (event) => event.stopPropagation();
-    preview();
+    reset();
     merge.textContent = selected === end ? "恢复分批" : "合为一批";
-    const change = (at, focus) => {
+    const change = (at, interval, focus) => {
       if (root.dataset.state === "stale") return;
       if (at === start) delete base.millAt;
       else base.millAt = at;
+      if (interval) base.millGap = interval;
+      else delete base.millGap;
       const ledgerOpen = panel.querySelector(".local-ledger")?.open;
       write(key);
       if (ledgerOpen) panel.querySelector(".local-ledger").open = true;
@@ -2830,8 +2867,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       control.focus({ preventScroll: true });
       control.closest(".north-mill").scrollIntoView({ block: "nearest" });
     };
-    apply.onclick = () => change(picked(), "input");
-    merge.onclick = () => change(selected === end ? start : end, "[data-mill-all]");
+    apply.onclick = () => change(picked(), gap, "input");
+    merge.onclick = () => change(selected === end ? start : end, 0, "[data-mill-all]");
     panel.querySelector(".timeline").before(box);
   }
   function compareSearches(hero, key, id, active) {
@@ -3038,7 +3075,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           ? armyOption
           : preview?.route ?? routes[id],
       adjustable = day === 3 && !base.ranking && base.millWindow,
-      r = adjustable ? millSchedule(base) : base,
+      r = adjustable ? window.northMillSchedule(base) : base,
       e = r.economy;
     result.selectedRoute = id;
     if (day === 2)
