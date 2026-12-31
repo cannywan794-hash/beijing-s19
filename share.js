@@ -22,6 +22,9 @@
       const poster = panel.querySelector("img");
       if (!poster.hasAttribute("src")) poster.src = poster.dataset.src;
       panel.showModal();
+      // The home link also works before this script arrives. Suppress the
+      // direct download only after successfully opening the sharing panel.
+      e.preventDefault();
       panel.scrollTop = 0;
     }
   });

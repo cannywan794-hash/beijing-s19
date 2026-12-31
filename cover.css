@@ -475,7 +475,7 @@ main:target > #welcome {
     linear-gradient(90deg, transparent, #000 12% 92%, transparent);
   mask-composite: intersect;
 }
-#stages button.back {
+#stages [data-share] {
   font: inherit;
   font-size: 15px;
   border: none;
@@ -518,7 +518,7 @@ main:target > #welcome {
     font-size: 12px;
   }
   .back,
-  #stages button.back {
+  #stages [data-share] {
     font-size: 13px;
   }
   .tools {
