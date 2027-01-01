@@ -646,8 +646,15 @@ body:before,
   align-items: center;
   cursor: pointer;
 }
+#workspaceShell details.compact-details > summary {
+  min-height: 44px;
+}
+/* When the status is empty it disappears. Keep the help button at the
+   right edge so tapping the centre still expands the row. */
+#workspaceShell details.compact-details > summary > .help-trigger,
 #firstFarmOptions > summary .help-trigger {
   margin-left: auto;
+  flex: none;
   width: 30px;
   height: 30px;
   font-size: 15px;

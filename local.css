@@ -532,6 +532,14 @@
   font-style: normal;
 }
 .north-supplies li strong { width: 100%; }
+.north-scheduled li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+  padding: 8px 0;
+}
+.north-scheduled li + li { border-top: 1px dashed var(--line); }
+.north-scheduled li b { margin-left: 0; }
 .north-receipts li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

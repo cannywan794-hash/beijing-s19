@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-ea559825390a";
+  const version = "S19-445a4f2c09ff";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -3010,6 +3010,13 @@ function northArrival(reset, current, value) {
   const minute = (northMinute(value) + 1020) % 1440;
   return reset + (minute - (current ? 1440 : 0)) * 60000;
 }
+// The game day runs from 07:00 to 06:59. Show the calendar date before
+// submission so a midnight receipt can be checked against the event clock.
+function northArrivalLabel(t) {
+  if (!Number.isFinite(t)) return "";
+  return new Date(t + 28800000).toISOString().slice(5, 16)
+    .replace("-", "/").replace("T", " ") + " 到账";
+}
 window.northReceipts = (root, day, attachClocks) => {
   const first = day === 1, daily = day === 4;
   const byId = (id) => root.querySelector("#" + id);
@@ -3142,7 +3149,8 @@ window.northReceipts = (root, day, attachClocks) => {
         text.textContent = ended ? "当天已结束，本笔不计入。"
           : invalid ? "请填写有效的到账时分，例如 0930 或 09:30。"
           : expired ? "已过到账时间，本笔不计入。未分配的余额请填在 07:00 的可分配资源里。"
-          : remaining ? "固定收入已算入当前库存，只填还未兑换的余额。" : "";
+          : remaining ? "固定收入已算入当前库存，只填还未兑换的余额。"
+          : !daily && !atReset ? northArrivalLabel(northArrival(reset, current, input.value)) : "";
         text.hidden = !text.textContent;
       }
       update(time, flex, fixed, message);
@@ -3412,8 +3420,8 @@ window.northGains = (season, attachClocks) => {
         receipt.textContent = "请填写有效的开箱时分，例如 2210 或 22:10。";
         return;
       }
-      const expired =
-        enabled.checked && at && arrival(resetAt, day.value, at) < startAt;
+      const t = enabled.checked ? arrival(resetAt, day.value, at) : NaN;
+      const expired = t < startAt;
       receipt.classList.toggle("north-expired", !!expired);
       if (expired) {
         receipt.textContent = "已过开箱时间，本次不再计入。请更新库存和时产。";
@@ -3426,7 +3434,7 @@ window.northGains = (season, attachClocks) => {
         rate += v[1];
       }
       receipt.textContent = enabled.checked
-        ? "木铁石各 +" + bonus / 10000 + " 万，时产各 +" + rate
+        ? [northArrivalLabel(t), "木铁石各 +" + bonus / 10000 + " 万，时产各 +" + rate].filter(Boolean).join("，")
         : "本次攻城暂不计入规划";
     }
     function tag(n) {

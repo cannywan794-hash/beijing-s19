@@ -2756,7 +2756,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       lines.join("") + "</details>";
   }
   function dailyReceipts(route) {
-    if (day !== 4 || !route.ledgerVerified || !route.receiptAudit?.length) return "";
+    if (!route.ledgerVerified || !route.receiptAudit?.length) return "";
     const groups = new Map();
     const packs = ["屯田", "金箱", "紫箱（2万）", "紫箱", "蓝箱", "自选资源"];
     const materials = ["木材", "铁矿", "石料"];
@@ -2765,9 +2765,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       if (!groups.has(row.t)) groups.set(row.t, []);
       const parts = [];
       if (row.amount) {
-        row.amount.forEach((n, i) => {
+        if (row.rate) {
+          parts.push("木铁石各 " + fmt(row.amount[0]) + " 万", "时产各 +" + row.rate);
+        } else row.amount.forEach((n, i) => {
           if (n) parts.push(materials[i] + " " + fmt(n) + " 万");
         });
+        if (row.credit) parts.push("可分配 " + fmt(row.credit) + " 万");
       } else {
         row.supplied.forEach((n, i) => {
           if (n) parts.push(packs[i] + (i === 5 ? " " + fmt(n) + " 万" : " × " + n));
@@ -2776,7 +2779,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       lost += row.lost || 0;
       const warning = row.lost ? '<strong>超出 20 次上限，损失 ' + row.lost + ' 次</strong>' : "";
       const name = row.military ? "军屯" : row.source || "补给";
-      groups.get(row.t).push('<li><span>' + esc(name) + '</span><b>' +
+      const label = row.rate ? esc(name).replace("，接管", "，<br>接管")
+        .replace(/\d+级城/g, "<i>$&</i>") : esc(name);
+      groups.get(row.t).push('<li><span>' + label + '</span><b>' +
         (parts.map(part => "<i>" + esc(part) + "</i>").join("、") || "未入账") +
         '</b>' + warning + '</li>');
     }
@@ -2786,9 +2791,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       blocks.push('<section' + (late ? ' class="settlement"' : '') + '><h4>' +
         time(t) + (late ? ' · 仅结算' : '') + '</h4><ul>' + list.join("") + '</ul></section>');
     }
-    return '<details class="north-supplies"><summary>补给核对 · ' + groups.size +
+    const caption = day === 4 ? "补给核对" :
+      route.receiptAudit.some(row => row.rate) ? "攻城与赛季资源核对" : "赛季资源核对";
+    return '<details class="north-supplies' + (day < 4 ? ' north-scheduled' : '') + '"><summary>' + caption + ' · ' + groups.size +
       ' 个时点' + (lost ? ' · 屯田损失 ' + lost + ' 次' : '') + '</summary><small>' +
-      '箱子、屯田和自选按实际到账列出，使用时再计入库存。' +
+      (day === 4 ? '箱子、屯田和自选按实际到账列出，使用时再计入库存。' :
+        '木铁石直接入库，可分配额度兑换后入库。每笔收入只计一次。') +
       (route.receiptAudit.at(-1).t > route.end ?
         '「仅结算」只用于比较路线结余，不能用于此前的升级。' : '') +
       '</small>' + blocks.join("") + '</details>';
@@ -4550,7 +4558,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         time(fallback.chapterAt) +
         " 过章</summary><p>不限操作时段，仅按已填补给和产量推算，未计后续每日补给。以过章为目标，不要求第二石工所满级。以下流水独立计算，不与主路线叠加。</p>" +
         "<small>木、铁、石结余，单位万</small>" +
-        innerReceipts(fallback) + taskReceipts(fallback) +
+        innerReceipts(fallback) + taskReceipts(fallback) + dailyReceipts(fallback) +
         ledgerSteps(fallback, true);
       bindReceipts(forecast);
       panel.append(forecast);
