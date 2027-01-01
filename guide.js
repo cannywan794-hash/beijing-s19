@@ -880,6 +880,104 @@ window.northSimBackup = ({
 
   // Keep selection separate from the live rotation. Commit through the same
   // input event as typing so the simulator owns validation and persistence.
+  function guideUpgrades(mount, listen, nodes) {
+    const rows = byId("upRows"), levels = byId("upLevels");
+    const list = byId("upListWrap"), detail = byId("upDetail");
+    const from = byId("upFrom"), to = byId("upTo");
+    if (!rows || !levels || !list || !detail || !from || !to) return;
+    const search = document.createElement("div");
+    search.className = "north-up-search";
+    search.innerHTML =
+      '<input type="search" autocomplete="off" aria-controls="upRows">' +
+      '<button type="button" class="secondary">清空</button>' +
+      '<span role="status"></span>';
+    const field = search.querySelector("input");
+    const clear = search.querySelector("button");
+    const status = search.querySelector("span");
+    list.before(search);
+    const actions = document.createElement("div");
+    actions.className = "north-up-actions";
+    actions.innerHTML =
+      '<button type="button">换一项</button><button type="button">改等级</button>' +
+      '<button type="button" aria-controls="upLevels" aria-pressed="false"></button>';
+    const [choose, edit, focus] = actions.querySelectorAll("button");
+    byId("upChange").after(actions);
+    nodes.push(search, actions);
+    from.setAttribute("aria-label", "当前等级");
+    to.setAttribute("aria-label", "目标等级");
+    const jump = node => node.scrollIntoView({block:"start", behavior:"instant"});
+    let group, selected, only = false;
+    function filter() {
+      const query = field.value.trim().replace(/\s+/g, "");
+      let count = 0;
+      for (const row of rows.rows) {
+        const name = row.querySelector(".up-name").textContent;
+        row.hidden = !!query && !name.includes(query);
+        if (!row.hidden) count++;
+      }
+      search.classList.toggle("has-query", !!query);
+      clear.hidden = !query;
+      status.hidden = !query;
+      status.textContent = !query ? "" : count
+        ? "找到 " + count + " 项，点名称查看逐级消耗"
+        : "没有匹配项，请换个名称或清空搜索。";
+      // The original footer always sums the entire category.
+      byId("upTotal").hidden = !!query;
+      detail.classList.toggle("north-up-other", !!query && !rows.querySelector('tr[aria-selected="true"]:not([hidden])'));
+    }
+    function range() {
+      if (detail.hidden) return;
+      const a = Number(from.value) + 1, b = Number(to.value);
+      if (a === 1 && b === levels.rows.length) only = false;
+      focus.hidden = a === 1 && b === levels.rows.length;
+      focus.textContent = only ? "显示全部等级" : "只看 " + (a === b ? b : a + "–" + b) + " 级";
+      focus.setAttribute("aria-pressed", String(only));
+      levels.classList.toggle("north-up-only", only);
+    }
+    function refresh() {
+      const kind = mount.querySelector('[data-group][aria-checked="true"]')?.dataset.group;
+      const item = rows.querySelector('[aria-selected="true"]')?.dataset.item;
+      if (kind !== group || item !== selected) only = false;
+      if (kind !== group || list.hidden) field.value = "";
+      group = kind;
+      selected = item;
+      search.hidden = list.hidden || !rows.rows.length;
+      field.placeholder = kind === "techs" ? "搜索科技名称或别名" : "搜索建筑名称";
+      field.setAttribute("aria-label", field.placeholder);
+      filter();
+      range();
+    }
+    listen(field, "input", filter);
+    listen(field, "keydown", e => {
+      if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      const matches = rows.querySelectorAll("tr:not([hidden])");
+      if (matches.length === 1) matches[0].click();
+    });
+    listen(clear, "click", () => { field.value = ""; filter(); field.focus(); });
+    function showList() {
+      if (list.hidden) byId("upToggle").click();
+      refresh();
+      jump(byId("upOverview"));
+    }
+    listen(choose, "click", showList);
+    listen(mount, "click", event => {
+      if (list.hidden && rows.rows.length && event.target.closest("[data-sort]")) showList();
+    });
+    listen(edit, "click", () => jump(detail));
+    listen(focus, "click", () => {
+      only = !only;
+      range();
+      jump(actions);
+    });
+    // Rows are replaced after asynchronous loading, retry, sorting, or
+    // selection. Leave calculations and persisted ranges to the form.
+    const observer = new MutationObserver(refresh);
+    observer.observe(rows, { childList: true });
+    observer.observe(levels, { childList: true });
+    nodes.push({ remove: () => observer.disconnect() });
+    refresh();
+  }
   function addFormationPicker(desk, nodes) {
     const field = desk.querySelector("#formation");
     const trigger = document.createElement("button");
@@ -2093,6 +2191,7 @@ window.northSimBackup = ({
       listen(mount, "input", explain);
       explain();
     }
+    if (id === "upgrades") guideUpgrades(mount, listen, nodes);
     if (id === "land9") {
       // Most numeric phone keyboards have no separator. Keep the single
       // field so pasted game coordinates (including a city name) still work.
