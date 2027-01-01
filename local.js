@@ -271,8 +271,8 @@ function changedHarvest(input) {
     (input.grain3 !== "used" && shifted(before ? input.landRows3 : input.currentLandRows));
 }
 window.northArmyOutdated = (result, input) => {
-  if (!result || !input) return false;
-  if (result.day === 1 && !result.palaceRevision && input?.start < input.morning &&
+  if (!result) return false;
+  if (result.day === 1 && !result.palaceRevision && input?.start < input?.morning &&
       !input.review && !input.reviewLandCount && !input.acquiredOuter?.some(Boolean) &&
       input.goosePriority !== false && input.levels?.palace >= 7) {
     const lv = input.levels;
