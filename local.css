@@ -694,3 +694,49 @@
   }
   :root .tool-content :is(#calcResult, .local-native) .economy-details .north-balances th:first-child { text-align: left; }
 }
+
+#c13Result .local-native .north-award-summary {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.north-award-summary strong {display:block}
+.north-award-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 10px 0 0;
+  text-align: center;
+}
+.north-award-summary dl div + div {border-left:1px solid var(--hair)}
+.north-award-summary dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  color: var(--verd);
+}
+.north-award-summary-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.north-award-summary dl + .north-award-summary-time {
+  border-top: 1px solid var(--hair);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.north-award-summary button[data-no-award] {
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 14px;
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.north-award-summary small {display:block;margin-top:4px;font-size:13px}

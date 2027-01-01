@@ -286,6 +286,10 @@ window.northArmyOutdated = (result, input) => {
   }
   if (result.day === 2)
     return (
+      (!result.expeditionRevision && (result.contingencyRoute != null ||
+        (input?.expeditionBoxes === 0 && input.start < input.day3 + 310 * 60000 &&
+          (input.seasonalCurrentFlexible || input.seasonalFlexible ||
+            input.seasonalEvents?.some(e => e.flexible))))) ||
       ((result.timedRevision ?? 0) < 4 && input?.career === "store" && changedHarvest(input)) ||
       ((result.timedRevision ?? 0) < 3 &&
         input?.career === "store" &&
@@ -2005,6 +2009,40 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     });
     return '<section id="c13Alternative" aria-label="过章建议">' + cards.join("") + "</section>";
   }
+  function expeditionSummary(route, preview) {
+    if (route.start >= reference + 310 * 60000 || quick) return "";
+    const fallback = !preview && result.contingencyRoute;
+    const at = result.contingency;
+    const canInspect = fallback?.timeline && Number.isFinite(at) && fallback.chapterAt === at;
+    let detail = "";
+    // Upgrades after the chapter can spend boxes in the very same minute.
+    // Read the actual ledger order, never classify them by timestamp alone.
+    const grant = route.timeline.find(e => e.expeditionGrant);
+    if (grant && route.ledgerVerified) {
+      let passed = false, before = 0, after = 0;
+      for (const e of route.timeline) {
+        if (e.kind === "chapter") passed = true;
+        if (!e.expeditionUsed) continue;
+        if (passed) after += e.expeditionUsed;
+        else before += e.expeditionUsed;
+      }
+      const left = route.economy.expeditionRemaining;
+      if (passed && before + after + left === grant.expeditionGrant)
+        detail = '<strong>预计远征蓝箱 · ' + grant.expeditionGrant + ' 个</strong>' +
+          '<dl><div><dt>过章前用</dt><dd>' + before + '</dd></div>' +
+          '<div><dt>过章后用</dt><dd>' + after + '</dd></div>' +
+          '<div><dt>结余</dt><dd>' + left + '</dd></div></dl>';
+    }
+    if (canInspect) {
+      detail += '<div class="north-award-summary-time"><span>不计远征 · 本地估算<strong>' +
+        ui.date(at) + ' 过章</strong></span>' +
+        '<button type="button" class="secondary" data-no-award>看候补账本</button></div>' +
+        '<small>不限操作时段，未计后续每日补给。</small>';
+    } else if (!preview && at === null) {
+      detail += '<span>不计远征奖励时，按已填补给和产量未找到过章方案。</span>';
+    }
+    return detail ? '<section class="north-award-summary" aria-label="远征奖励核对">' + detail + '</section>' : "";
+  }
   function chapter13(r, key, table, preview) {
     const events = r.timeline;
     const before = r.start < reference;
@@ -2029,12 +2067,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       Number.isFinite(routes.fastest?.chapterAt) &&
       routes.fastest.chapterAt < novice;
     const available = {
-      ordinary: canRush,
+      ordinary: canRush || (input.expeditionBoxes === 0 && Number.isFinite(routes.fastest?.chapterAt)),
       investment: true,
       noNight: !!routes.rest,
     };
-    // Without a novice route there is no comparison table. Keep the
-    // route switcher, including the disabled fastest route, on its own.
+    // With an explicit zero forecast, let the player inspect the complete
+    // fastest schedule even when it finishes beyond the novice window.
     const summary = canRush
       ? ui.summary(table, {
           selected: key,
@@ -2062,15 +2100,6 @@ window.localRender = (root, result, input, selected, troopChecks) => {
               ui.date(novice) +
               "）过章的方案。",
       );
-    if (result.contingency !== undefined && !quick)
-      tips.push(
-        "不计远征/封狼居胥奖励的候补（不限操作时段）：" +
-          (Number.isFinite(result.contingency)
-            ? "本地估算 " +
-              ui.date(result.contingency) +
-              " 过章，未计后续每日补给。"
-            : "按已填补给和产量未找到过章方案。"),
-      );
     let alert = "";
     if (r.chapterAt === novice && r.chapterAt === limit) {
       alert = '<div id="c13DeadlineAlert" role="status"><strong>过章时新手期已结束</strong>' +
@@ -2079,12 +2108,15 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       const fastest = routes.fastest?.chapterAt;
       const late = Math.ceil((r.chapterAt - limit) / 60000);
       const remaining = Math.floor((novice - r.chapterAt) / 60000);
-      const clock = (t) => time(t).slice(-5);
+      const crossesDate = time(limit).slice(0, 5) !== time(r.chapterAt).slice(0, 5);
+      const clock = (t) => crossesDate ? time(t) : time(t).slice(-5);
+      const delay = late < 60 ? late + " 分钟" :
+        Math.floor(late / 60) + " 小时" + (late % 60 ? " " + late % 60 + " 分钟" : "");
       const title =
         canRush && fastest > limit ? "按当前设置未找到按时方案" : "本路线晚于安全时间";
       const label = key === "ordinary" ? "最快" : "本路线";
       const details = [
-        `设定 ${clock(limit)}，${label} ${clock(r.chapterAt)} 过章，晚 ${late} 分钟。`,
+        `设定 ${clock(limit)}，${label} ${clock(r.chapterAt)} 过章，晚 ${delay}。`,
         remaining > 0
           ? `距新手期结束还有 ${remaining} 分钟。`
           : r.chapterAt === novice ? "过章时恰好到新手期结束时间。" : "过章时已超出新手期。",
@@ -2259,6 +2291,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         <div class="time-card"><span>${before ? "次日石工所" : "过章时石工所"}</span><strong>${Number(stone?.level ?? input.stoneLv ?? 1)}级</strong><small>${stone ? ui.date(stone.t) : "保持当前等级"}</small></div>
         <div class="time-card">${thirdCard}</div>
       </div>
+      ${expeditionSummary(r, preview)}
       ${key === "investment" ? chapterAdvice(advice, preview, novice) : ""}
       </article>
       <article class="card alloc-card"><div class="card-head"><h2>资源使用明细</h2></div>
@@ -4462,6 +4495,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ledgerSteps(fallback, true);
       bindReceipts(forecast);
       panel.append(forecast);
+      const inspect = panel.querySelector("[data-no-award]");
+      if (inspect) inspect.onclick = () => {
+        forecast.open = true;
+        const summary = forecast.querySelector("summary");
+        summary.focus({preventScroll: true});
+        summary.scrollIntoView({block:"center"});
+      };
     }
     const more = panel.querySelector("[data-local-more]");
     if (more && fourth && result.canExtendDaily && !r.ranking) {
@@ -4505,6 +4545,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       !(
         day === 2 &&
         key === "ordinary" &&
+        input.expeditionBoxes !== 0 &&
         routes.fastest.chapterAt >= (result.newbie ?? reference + 180 * 60000)
       )
       ? key
