@@ -535,6 +535,26 @@ main:target > #welcome {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+#stages [aria-busy="true"] {
+  color: var(--gold);
+  border-color: #efb460;
+  background: #70321db3;
+}
+#stages .mobile-mode.pending {
+  color: #ffdf97;
+  font-weight: bold;
+}
+#stages .mobile-mode.slow {
+  scroll-margin-bottom: 12px;
+  scroll-margin-bottom: max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(#943922, #631f13);
+  box-shadow: 0 0 0 1px #d5a761, 0 4px 14px #160b0a;
+  text-decoration: none;
+  color: #fff1d0;
+}
+#stages .mobile-mode.slow:after {
+  content: "　›";
+}
 #offlineStatus {
   margin-top: 8px;
   text-align: center;
