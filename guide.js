@@ -751,6 +751,88 @@ window.northSimBackup = ({
     if (simulatorHelp) simulatorHelp.click();
     else document.querySelector(".offline-help")?.showModal();
   };
+  // The workspace's own opener lives in the hidden desktop tabs. Keep
+  // the visible opener in sync even on Escape, the scrim, and a switch.
+  const sessionsButton = byId("northSessions");
+  sessionsButton.setAttribute("aria-controls", "sessionSidebar");
+  sessionsButton.setAttribute("aria-expanded", "false");
+  function sessionViewport() {
+    const sidebar = byId("sessionSidebar");
+    const list = byId("sessionList");
+    const field = byId("sessionSearch");
+    const search = byId("sessionSearchToggle");
+    const dialog = byId("sessionDialog");
+    if (!sidebar || !list || !field || !search || !dialog) return;
+    search.setAttribute("aria-controls", field.id);
+    search.setAttribute("aria-expanded", "false");
+    search.addEventListener("click", () => {
+      search.setAttribute("aria-expanded", String(!field.parentElement.hidden));
+    });
+    // A name can stop matching the search that led to it. Only clear
+    // that filter if the workspace actually removed the edited row.
+    let editing;
+    list.addEventListener("click", e => {
+      editing = e.target.closest('[data-action="rename"]')?.dataset.id;
+    }, true);
+    dialog.addEventListener("close", () => {
+      const id = editing;
+      editing = null;
+      if (!id || dialog.returnValue !== "confirm") return;
+      const find = () => Array.from(list.querySelectorAll(".session-select"))
+        .find(row => row.dataset.id === id);
+      if (field.value && !find()) {
+        field.value = "";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      const row = find();
+      if (row && document.body.classList.contains("sessions-open")) {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+    });
+    const view = window.visualViewport;
+    const phone = window.matchMedia("(max-width: 1100px)");
+    let frame, wasOpen = false;
+    function measure() {
+      if (!sidebar.isConnected) return;
+      const open = document.body.classList.contains("sessions-open");
+      sessionsButton.setAttribute("aria-expanded", String(open));
+      const root = byId("workspaceShell").style;
+      if (open && phone.matches) {
+        // Android WebViews may resize only the visual viewport for the
+        // keyboard. Don't reflow the controls while pinch-zooming.
+        const visible = view && view.scale === 1 && view.height > 0;
+        const top = visible ? Math.max(0, view.offsetTop) : 0;
+        const height = visible ? view.height : window.innerHeight;
+        const bottom = Math.max(0, window.innerHeight - top - height);
+        root.setProperty("--north-session-height", height + "px");
+        root.setProperty("--north-session-top", top + "px");
+        root.setProperty("--north-session-bottom", bottom + "px");
+        sidebar.classList.toggle("north-short", height <= 520);
+        if (!wasOpen) sidebar.scrollTop = 0;
+      } else if (wasOpen) {
+        for (const part of ["height", "top", "bottom"])
+          root.removeProperty("--north-session-" + part);
+        sidebar.classList.remove("north-short");
+        if (!open && phone.matches && document.activeElement === document.body)
+          sessionsButton.focus({ preventScroll: true });
+      }
+      wasOpen = open;
+    }
+    function resize() {
+      if (frame || !document.body.classList.contains("sessions-open")) return;
+      frame = requestAnimationFrame(() => { frame = null; measure(); });
+    }
+    const toggle = new MutationObserver(() => {
+      if (!sidebar.isConnected) return toggle.disconnect();
+      if (wasOpen !== document.body.classList.contains("sessions-open")) measure();
+    });
+    toggle.observe(document.body, { attributeFilter: ["class"] });
+    window.addEventListener("resize", resize);
+    view?.addEventListener?.("resize", resize);
+    view?.addEventListener?.("scroll", resize);
+    measure();
+  }
   byId("northSessions").onclick = () => {
     if (document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
@@ -2046,6 +2128,7 @@ window.northSimBackup = ({
     for (const field of mount.querySelectorAll(".mil-table select"))
       field.closest(".field").classList.add("north-military");
     const initialMount = first;
+    if (first) sessionViewport();
     if (first && document.body.classList.contains("sessions-open"))
       byId("sessionClose").click();
     first = false;

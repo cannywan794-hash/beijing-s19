@@ -428,6 +428,79 @@ body:before,
 #workspaceShell .session-footer .ver-line {
   display: none !important;
 }
+#sessionSidebar .session-menu button:hover { background: var(--rail-3); }
+#sessionSidebar .session-menu [data-action="delete"] { color: #ffab94; }
+#sessionSidebar .session-menu button:focus-visible { outline-color: var(--rail-focus); }
+/* Keep search and its results together when the phone keyboard is up.
+   A short window gets one scroll area, including the footer. */
+@media (max-width: 1100px) {
+  #sessionSidebar {
+    top: var(--north-session-top, 0px);
+    bottom: auto;
+    height: 100vh;
+    height: var(--north-session-height, 100vh);
+    max-height: 100dvh;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto 1fr auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 8px;
+  }
+  #sessionSidebar > :not(.session-action) { grid-column: 1 / -1; }
+  #sessionSidebar .session-sidebar-head { grid-row: 1; margin-bottom: 4px; }
+  #sessionSidebar > .session-action {
+    grid-row: 2;
+    justify-content: center;
+    padding: 8px 2px;
+    gap: 6px;
+    min-height: 44px;
+  }
+  #sessionSidebar .session-search { grid-row: 3; padding: 4px; }
+  #sessionSidebar #sessionSearch { font-size: 16px; min-height: 44px; }
+  #sessionSidebar .session-list-label { grid-row: 4; padding: 12px 10px 6px; }
+  #sessionSidebar .session-list {
+    grid-row: 5;
+    min-height: 130px;
+    padding-bottom: 4px;
+    overscroll-behavior: contain;
+  }
+  #sessionSidebar .session-menu {
+    position: static;
+    display: flex;
+    width: 100%;
+    flex: 0 0 100%;
+    padding: 2px;
+    box-shadow: none;
+  }
+  #sessionSidebar .session-menu button {
+    flex: 1;
+    width: auto;
+    justify-content: center;
+    padding: 6px 2px;
+    gap: 5px;
+  }
+  #sessionSidebar .session-menu svg { width: 17px; height: 17px; }
+  #sessionSidebar .session-footer { grid-row: 6; }
+  #sessionSidebar .session-more { opacity: 1; }
+  #sessionSidebar.north-short .session-list { min-height: auto; overflow: visible; }
+  #sessionSidebar.north-short .session-list-label { padding: 4px 10px; }
+  #sessionSidebar.north-short .session-sidebar-head { margin-bottom: 0; }
+  #sessionSidebar.north-short { padding-top: max(4px, env(safe-area-inset-top)); }
+  #sessionDialog {
+    top: var(--north-session-top, 0px);
+    bottom: var(--north-session-bottom, 0px);
+    max-height: calc(var(--north-session-height, 100vh) - 20px);
+    padding: 16px;
+    overscroll-behavior: contain;
+  }
+  #sessionDialog .session-dialog-actions { margin-top: 14px; }
+  #sessionDialog #sessionDialogNote { margin-bottom: 12px; }
+}
+@media (max-width: 1100px) and (max-height: 520px) {
+  #sessionSidebar .session-list { min-height: auto; overflow: visible; }
+}
 .north-top {
   border-bottom: 1px solid var(--hair);
   background: var(--surface);
