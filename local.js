@@ -334,13 +334,15 @@ window.northArmyOutdated = (result, input) => {
       input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
       input.goosePriority !== false && input.outerMode !== "manual" &&
       (result.supplyRevision ?? 0) < 4) return true;
-  const basicStore = ({ allowCredit = false, surplus = false, fixed = false, boxed = false, timed = false } = {}) => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = ({ allowCredit = false, surplus = false, fixed = false, boxed = false, timed = false, delayed = false } = {}) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && (surplus ? input.farmCount > 5 : input.farmCount === 5) &&
     !!input.boxes?.some(Boolean) === boxed && !input.claimed?.length &&
     !input.extraCurrent?.some(Boolean) && (timed || !!input.extraNext?.some(Boolean) === fixed) &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) &&
-    (timed ? input.seasonalEvents?.length && input.seasonalEvents.every(e =>
+    (delayed ? input.seasonalEvents?.length && input.seasonalEvents.every(e =>
+      e.flexible > 0 && e.t > input.morning && !e.fixed?.some(Boolean)) :
+      timed ? input.seasonalEvents?.length && input.seasonalEvents.every(e =>
       !e.flexible && e.t >= input.morning && e.fixed?.some(n => n > 0)) : !input.seasonalEvents?.length) &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
   if (result.day === 1 && input?.career === "store" &&
@@ -351,6 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
+       (!result.delayedCreditRevision && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -1158,7 +1161,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     }
     return grouped;
   }
-  function creditSchedule(timeline) {
+  function creditSchedule(timeline, passed) {
     const visits = [];
     let payment;
     let total = 0;
@@ -1214,7 +1217,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       const row = document.createElement("li");
       const action = document.createElement("span");
-      action.textContent = task ? task.replace("升至", " ") + "前" : "转入库存";
+      action.textContent = task ? task.replace("升至", " ") + "前" :
+        passed && t > passed ? "外城完成后转入库存" : "转入库存";
       const value = document.createElement("b");
       value.textContent = amount
         .map((n, i) => n && "木铁石"[i] + fmt(n) + "万")
@@ -3720,7 +3724,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
     }
     if (day <= 3 && hero) {
-      const schedule = creditSchedule(r.timeline);
+      const schedule = creditSchedule(r.timeline, day === 1 && r.chapter12At);
       if (schedule) {
         schedule.open = !!creditOpen;
         (hero.querySelector(".time-cards") ?? hero.querySelector(".offline-note"))?.after(schedule);
@@ -3839,7 +3843,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         note.append(list);
       }
       if (attr === "data-outer-toggle" ||
-          (attr === "data-opening-toggle" && (result.openingComparison?.fixedIncome || result.openingComparison?.palaceBoxes)))
+          (attr === "data-opening-toggle" && (result.openingComparison?.fixedIncome || result.openingComparison?.delayedCredit || result.openingComparison?.palaceBoxes)))
         note.style.whiteSpace = "pre-line";
       note.append(text);
       info.append(note);
@@ -4078,7 +4082,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       const harvest = common?.fixedHarvest;
       const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
       const boxed = common?.palaceBoxes;
-      const fixed = common?.fixedIncome || boxed;
+      const fixed = common?.fixedIncome || common?.delayedCredit || boxed;
       const armyText = plan => plan.choice.military.map((count, i) =>
         count ? "木铁石"[i] + count : "").filter(Boolean).join("、");
       function boxChange(a,b) {
@@ -4153,6 +4157,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         "data-opening-toggle",
         "useFreeOpening",
         boxed ? (freeOpening ? "返回带箱推荐" : "对比自由安排")
+          : common?.delayedCredit ? (freeOpening ? "返回定时兑换推荐" : "对比自由安排")
           : fixed ? (freeOpening ? "返回固定补给推荐" : "对比自由安排")
           : common?.surplus ? (freeOpening ? "返回按需屯田" : "对比自由安排")
           : common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
