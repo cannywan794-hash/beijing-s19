@@ -2191,7 +2191,8 @@ window.northSimBackup = ({
       listen(mount, "input", explain);
       explain();
     }
-    if (id === "upgrades") guideUpgrades(mount, listen, nodes);
+    if (id === "upgrades" && !mount.querySelector(".north-up-search"))
+      guideUpgrades(mount, listen, nodes);
     if (id === "land9") {
       // Most numeric phone keyboards have no separator. Keep the single
       // field so pasted game coordinates (including a city name) still work.
