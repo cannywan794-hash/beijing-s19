@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 3 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 4 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -898,7 +898,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-mill-first-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-mill-first-toggle], [data-reserve-order], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -1022,9 +1022,12 @@ function routeSelection(result, priority) {
   const opening = day === 1 && result.openingAlternatives;
   const freeOpening = Boolean(opening && result.useFreeOpening);
   const freeTable = freeOpening && result.openingComparison;
-  const comparisonAt = stone?.at ?? freeTable?.at ?? quick?.at ?? result.comparisonAt;
-  const manual = freeTable ? freeTable.manual : result.manualComparison;
-  const jointHarvest = freeTable ? freeTable.jointHarvest : result.jointHarvest;
+  const reserve = result.openingComparison?.reserve?.find(item => item.key === result.reserveChoice && item.plan);
+  const usingReserve = !freeOpening && reserve;
+  const comparisonAt = stone?.at ?? freeTable?.at ?? quick?.at ?? usingReserve?.plan?.end ?? result.comparisonAt;
+  const active = freeTable || usingReserve;
+  const manual = active ? active.manual : result.manualComparison;
+  const jointHarvest = active ? active.jointHarvest : result.jointHarvest;
   const armyOption = day === 3 && result.rankingAlternative;
   const projected = result.useRevisedMorning && revisedMorning(result);
   const routes = {
@@ -1037,6 +1040,8 @@ function routeSelection(result, priority) {
     ...(useInvestment ? improved : {}),
     ...(stone ? stone.routes : {}),
   };
+  if (usingReserve)
+    for (const id of Object.keys(routes)) routes[id] = { ...reserve.plan, id };
   if (opening && !freeOpening && result.openingComparison?.paired)
     for (const id of Object.keys(routes)) routes[id] = preferredHarvest(result, id);
   if (quick)
@@ -1045,7 +1050,7 @@ function routeSelection(result, priority) {
     }
   return {
     earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
-    stoneTable, stone, improved, useInvestment, opening, freeOpening,
+    stoneTable, stone, improved, useInvestment, opening, freeOpening, reserve,
     comparisonAt, manual, jointHarvest, armyOption, routes,
   };
 }
@@ -1097,7 +1102,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   const counterpart = otherSearch.get(result);
   const {
     earlyPair, useEarlyPair, alternate, earlierBarracks, useAlternate, quick,
-    stoneTable, stone, improved, useInvestment, opening, freeOpening,
+    stoneTable, stone, improved, useInvestment, opening, freeOpening, reserve,
     comparisonAt, manual, jointHarvest, armyOption, routes,
   } = routeSelection(result, root.dataset.refiningRoute && root.dataset.refiningPriority);
   const esc = (v) =>
@@ -4041,7 +4046,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     } else if (opening?.[id]) {
       const common = result.openingComparison;
       const mill = id === "rest" && result.useMillFirst && common?.millFirst;
-      const otherPlan = freeOpening ? mill || result.routes[id] : opening[id];
+      const otherPlan = freeOpening ? mill || reserve?.plan || result.routes[id] : opening[id];
       const optional = result.barracksReview || (input.goosePriority === false && input.career === "store");
       let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
         "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
@@ -4063,7 +4068,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           dateLabel(common.at) + " 比较，"
         : "切换后三条路线一起更新。按" + dateLabel(comparisonAt) + " 结算，";
       const delta = Math.round(common?.delta
-        ? (mill ? common.millFirstDelta : common.delta[id]) * (freeOpening ? -1 : 1)
+        ? (mill ? common.millFirstDelta : (reserve?.delta ?? common.delta)[id]) * (freeOpening ? -1 : 1)
         : otherPlan.comparisonExact - r.comparisonExact);
       const balance = delta
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
@@ -4198,6 +4203,50 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           (mill ? "先学方圆阵，过章晚 " : "先升磨坊，过章早 ") + minutes + " 分钟",
           [["方圆阵", formation(r), formation(other)], ["第12章", r.chapter12At, other.chapter12At],
             ["外城完成", r.end, other.end]]);
+      }
+      if (!freeOpening && common?.reserve) {
+        const block = document.createElement("div");
+        block.className = "north-route-switch north-reserves";
+        const title = document.createElement("strong");
+        title.textContent = "预留第二笔兑换，升 13 级磨坊";
+        const row = (element, labels) => {
+          for (const label of labels) {
+            const cell = document.createElement("span");
+            cell.textContent = label;
+            element.append(cell);
+          }
+          return element;
+        };
+        block.append(title, row(document.createElement("div"),
+          ["军屯 · 首块地", "过章", clock(common.at) + " 结余"]));
+        for (const item of common.reserve) {
+          const plan = item.plan || result.routes[id];
+          const army = ["木", "铁", "石"].filter((_, i) => plan.choice.military[i]).join("");
+          const land = plan.timeline.find(e => e.kind === "landStart")?.title.match(/外城([木铁石])/)?.[1];
+          const button = row(document.createElement("button"), [
+            army + (land ? " · " + land + "地" : ""), clock(plan.chapter12At),
+            Math.round(item.value).toLocaleString("zh-CN")
+          ]);
+          button.type = "button";
+          button.dataset.reserveOrder = item.key;
+          const pressed = reserve ? item === reserve : !item.plan;
+          button.setAttribute("aria-pressed", String(pressed));
+          button.onclick = event => {
+            event.stopPropagation();
+            if (pressed || root.dataset.state === "stale") return;
+            result.reserveChoice = item.key;
+            window.localRender(root, result, input, key);
+            saveChoice();
+            const next = panel.querySelector('[data-reserve-order][aria-pressed="true"]');
+            next?.focus({ preventScroll: true });
+            next?.closest(".north-reserves")?.scrollIntoView({ block: "nearest" });
+          };
+          block.append(button);
+        }
+        const note = document.createElement("small");
+        note.textContent = "点选后同步切换三条路线。带入第13章时，取各方案外城完成时的库存。";
+        block.append(note);
+        hero?.querySelector(".time-cards")?.after(block);
       }
     }
     if (improved?.[id]) {

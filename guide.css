@@ -2448,6 +2448,37 @@ dialog.north-route-picker {
   font-size: 13px;
   line-height: 1.55;
 }
+.north-reserves > div,
+.north-reserves > button {
+  display: grid;
+  grid-template-columns: 1.28fr .72fr 1fr;
+  align-items: center;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink-2);
+}
+.north-reserves > button {
+  min-height: 44px;
+  margin-bottom: 6px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 14px;
+  border-radius: 7px;
+  box-shadow: none;
+}
+.north-reserves > button[aria-pressed="true"] {
+  color: var(--verd);
+  background: var(--verd-soft);
+  border-color: currentColor;
+  font-weight: 700;
+}
+.north-reserves span:first-child { text-align: left; }
+.north-reserves span:last-child { text-align: right; }
 .result-hero .north-arrivals {
   margin: 12px 0 0;
   padding: 0 12px;
