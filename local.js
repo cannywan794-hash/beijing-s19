@@ -330,10 +330,10 @@ window.northArmyOutdated = (result, input) => {
       input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
       input.goosePriority !== false && input.outerMode !== "manual" &&
       (result.supplyRevision ?? 0) < 4) return true;
-  const basicStore = (allowCredit = false, surplus = false, fixed = false) => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = (allowCredit = false, surplus = false, fixed = false, boxed = false) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && (surplus ? input.farmCount > 5 : input.farmCount === 5) &&
-    !input.boxes?.some(Boolean) && !input.claimed?.length &&
+    !!input.boxes?.some(Boolean) === boxed && !input.claimed?.length &&
     !input.extraCurrent?.some(Boolean) && !!input.extraNext?.some(Boolean) === fixed &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
@@ -341,7 +341,10 @@ window.northArmyOutdated = (result, input) => {
       input.militaryCount === 2 && input.militaryMode === "exclude" && !input.localOpening &&
       input.start < input.morning && input.goosePriority !== false &&
       !input.acquiredOuter?.some(Boolean) &&
-      ((!result.surplusRevision && basicStore(false, true)) ||
+      ((!result.palaceBoxRevision && basicStore(false,false,false,true) &&
+         input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
+         input.production?.every(n => n === input.production[0])) ||
+       (!result.surplusRevision && basicStore(false, true)) ||
        (!result.fixedIncomeRevision && basicStore(false, false, true)))) {
     const lv = input.levels;
     if (lv.barracks === 5 && lv.warehouse === 5 && !lv.goose && !lv.forge && !lv.square &&
@@ -3714,7 +3717,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         note.append(list);
       }
       if (attr === "data-outer-toggle" ||
-          (attr === "data-opening-toggle" && result.openingComparison?.fixedIncome))
+          (attr === "data-opening-toggle" && (result.openingComparison?.fixedIncome || result.openingComparison?.palaceBoxes)))
         note.style.whiteSpace = "pre-line";
       note.append(text);
       info.append(note);
@@ -3952,9 +3955,24 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       const harvest = common?.fixedHarvest;
       const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
-      const fixed = common?.fixedIncome;
+      const boxed = common?.palaceBoxes;
+      const fixed = common?.fixedIncome || boxed;
       const armyText = plan => plan.choice.military.map((count, i) =>
         count ? "木铁石"[i] + count : "").filter(Boolean).join("、");
+      function boxChange(a,b) {
+        const morning = plan => {
+          const left = input.boxes.slice();
+          for (const e of plan.timeline) {
+            if (e.t >= input.morning) break;
+            if (e.pool === "蓝箱") left[0] -= e.count;
+            if (e.pool === "紫箱") left[1] -= e.count;
+          }
+          return left.map((n,i) => n ? n + (i ? " 紫" : " 蓝") : "").filter(Boolean).join("、") || "无";
+        };
+        const from = morning(a), to = morning(b);
+        if (from !== to) return "留到次日的箱子　" + from + " → " + to;
+        return from === "无" ? "两套方案首晚均用完箱子。" : "两套方案均留 " + from + " 到次日。";
+      }
       let fixedNote;
       if (fixed) {
         const earlier = (r.chapter12At - otherPlan.chapter12At) / 60000;
@@ -3967,7 +3985,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           ? (earlier > 0 ? "早 " : "晚 ") + Math.abs(earlier) + " 分钟，" : "";
         fixedNote = delay + "军屯" + (sameArmy ? "仍为" + armyText(r) :
           "由" + armyText(r) + "改为" + armyText(otherPlan)) +
-          "\n三条路线同步切换，07:00 补给不变。\n" +
+          (boxed ? "\n" + boxChange(r,otherPlan) + "\n" :
+            "\n三条路线同步切换，07:00 补给不变。\n") +
           "按" + dateLabel(common.at) + " 结算，" + balance + "。";
       }
       const message = fixed
@@ -4007,7 +4026,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        fixed ? (freeOpening ? "返回固定补给推荐" : "对比自由安排")
+        boxed ? (freeOpening ? "返回带箱推荐" : "对比自由安排")
+          : fixed ? (freeOpening ? "返回固定补给推荐" : "对比自由安排")
           : common?.surplus ? (freeOpening ? "返回按需屯田" : "对比自由安排")
           : common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
           : harvestName ? (freeOpening ? "返回参考顺序" :
