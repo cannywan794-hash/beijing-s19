@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-59291c3702c8";
+  const version = "S19-051ccc2ea2a3";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1533,7 +1533,7 @@ window.northSimBackup = ({
   // Use the selected route's verified ledger, never its comparison wealth.
   // Carry only numbers that have the same meaning in both chapter forms.
   const carryStages = ["", "chapter1112", "chapter13", "chapter1415", "chapter1617"];
-  window.northCarryCard = (panel, result, route, reset, label, career) => {
+  window.northCarryCard = (panel, result, route, reset, label, career, receipts) => {
     const { day } = result, target = carryStages[day + 1];
     if (!target || ![1, 2, 3].includes(day) || result.partial || result.unconfirmed || route.completeReview ||
         !route.ledgerVerified || !Number.isFinite(route.chapterAt)) return;
@@ -1555,6 +1555,14 @@ window.northSimBackup = ({
       target, date, time, nextReset, label, career,
       stock: units(stock), prod: units(finalProduction),
     };
+    // Only transfer unreceived grants in the same game day. The balance
+    // and any grant at the exact finish minute already belong to this plan.
+    if (day === 1 && Array.isArray(receipts)) {
+      data.pending = receipts.filter(e => e.t > asOf && e.t < reset + 86400000 &&
+        (e.flexible > 0 || e.fixed.some(Boolean))).map(e => [
+          stamp(e.t).slice(11), ...[e.flexible, ...e.fixed].map(v => v ? String(v) : "")
+        ]);
+    }
     const { unused, expeditionRemaining = 0 } = route.economy;
     if (unused) {
       data.balance = {
@@ -1579,6 +1587,47 @@ window.northSimBackup = ({
     bar.append(text, action);
     panel.append(bar);
   };
+
+  // Future income is an optional schedule, never a stock adjustment.
+  // Preserve every existing chapter 13 row, including incomplete edits.
+  function offerReceipts(dialog, pending, mount) {
+    if (!pending?.length) return;
+    const box = document.createElement("section");
+    box.className = "north-carry-supplies";
+    const fields = ["Time","Flexible","W","I","S","TimeRows"].map(k => byId("seasonalCurrent" + k));
+    const before = fields.map(el => el?.value);
+    const busy = fields.some(el => !el || el.disabled || !mount.contains(el)) ||
+      (before[0] && before[0] !== "07:00") || before.slice(1,5).some(v => v && v !== "0") ||
+      (before[5] && before[5] !== "[]");
+    const message = document.createElement("p");
+    const list = document.createElement("ul");
+    for (const [clock,...amounts] of pending) {
+      const item = document.createElement("li");
+      item.textContent = clock + "　" + amounts.map((v,i) =>
+        v && ["自选","木","铁","石"][i] + v + " 万").filter(Boolean).join("、");
+      list.append(item);
+    }
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.dataset.carryReceipts = "";
+    if (!busy) {
+      const label = document.createElement("label");
+      label.className = "north-claimed11";
+      label.append(toggle, "同时带入 " + pending.length + " 笔待到账资源");
+      box.append(label);
+    }
+    message.textContent = busy
+      ? "第 13 章已有安排或当前不可编辑。请单独核对待到账资源。"
+      : "按原时间到账，不计入起始库存。" +
+        (pending.some(([clock]) => clock < "07:00") ? "凌晨的补给在 07:00 刷新前到账。" : "");
+    box.append(list, message);
+    dialog.querySelector(".north-carry-note").before(box);
+    if (busy) return;
+    const values = [...pending[0], JSON.stringify(pending.slice(1))];
+    return {
+      toggle, before, fields: fields.map((el,i) => [el,values[i]])
+    };
+  }
 
   // Never turn unopened boxes into inventory. Each destination uses a
   // distinct field for existing supplies, separate from future resets.
@@ -1866,6 +1915,7 @@ window.northSimBackup = ({
     const career = !mismatch && offerCareer(dialog, target, data.career);
     const times = !fourth ? offerTimes(dialog, mount, data, career, fresh) : null;
     const supplies = !mismatch && offerSupplies(dialog, target, data.balance);
+    const receipts = second && offerReceipts(dialog, data.pending, mount);
     if (mismatch) {
       allow.parentElement.hidden = true;
       status.textContent = mismatch;
@@ -1888,8 +1938,10 @@ window.northSimBackup = ({
     apply.onclick = () => {
       if (apply.disabled || signal.aborted || mismatch || (existing && !allow.checked)) return;
       const useSupplies = supplies?.toggle?.checked;
-      const entries = useSupplies ? fields.concat(supplies.fields) : fields;
-      const original = useSupplies ? initial.concat(supplies.before) : initial;
+      const useReceipts = receipts?.toggle?.checked;
+      const optional = [useSupplies && supplies, useReceipts && receipts].filter(Boolean);
+      const entries = fields.concat(...optional.map(group => group.fields));
+      const original = initial.concat(...optional.map(group => group.before));
       const extras = [...(career && career.toggle.checked ? career.entries() : []), ...(times?.entries() || [])];
       if (submit.disabled || blocked() || (career && (career.changed() || career.update())) ||
           times?.changed() ||
@@ -1912,6 +1964,7 @@ window.northSimBackup = ({
       report.textContent = save?.() === false
         ? "已填入，未能保存。请在会话中检查保存状态。"
         : "已带入" + label + "的预计结余。" + (career ? career.summary() : "") +
+          (useReceipts ? "已带入待到账资源，请核对时间。" : "") +
           (useSupplies ? "已按账本替换补给。" : supplies ? "仍用本页原补给，请核对箱子和屯田。" : "") +
           (target === "chapter1415" && prod.some(v => Number(v) < 3)
             ? "有时产不足 3 万，请核对第 14 章产量任务是否已领奖。"

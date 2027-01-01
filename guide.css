@@ -2473,6 +2473,11 @@ dialog.north-route-picker {
 .north-arrivals > div + div { border-top: 1px solid var(--hair); }
 .north-arrivals strong { margin-right: 1em; }
 .north-arrivals span { display: block; color: var(--ink-2); }
+.north-arrivals .north-credit-balance {
+  margin-top: 4px;
+  color: var(--verd);
+  font-weight: 600;
+}
 .north-priority-times {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

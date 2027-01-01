@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       (!result.delayedCreditRevision && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 2 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -4352,7 +4352,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         summary.textContent = "定时补给 · " + arrivals.length + " 笔，首笔 " + dateLabel(arrivals[0].t);
         card.append(summary);
       }
-      for (const e of arrivals) {
+      for (const [index,e] of arrivals.entries()) {
         const row = document.createElement("div");
         const label = document.createElement("strong");
         label.textContent = dateLabel(e.t) + " 到账";
@@ -4365,6 +4365,30 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           : e.t > r.end ? (e.t <= comparisonAt ? "仅计入对比结算" : "本路线结束后到账")
           : "到账后无需再升级";
         row.append(label, document.createTextNode(amounts.filter(Boolean).join("、")), note);
+        // Sum credits once per visit, including sub-lot carry from earlier
+        // grants. A deposit after the last plot is a forecast only.
+        if (e.flexible && !arrivals.slice(index + 1).some(a => a.t === e.t && a.flexible)) {
+          const detail = document.createElement("span");
+          detail.className = "north-credit-balance";
+          if (e.t > r.end) {
+            const stock = r.economy.stock;
+            const low = stock.indexOf(Math.min(...stock));
+            detail.textContent = "未计入期末库存，可带入第 13 章。按当前结余，建议优先补" + "木铁石"[low] + "。";
+          } else {
+            let balance = 0;
+            for (const item of r.timeline) {
+              if (item.t > e.t) break;
+              balance += (item.flexibleGrant || 0) - (item.expired || 0);
+              if (item.pool === "自选资源" && item.t < e.t) balance -= item.amount[item.resource];
+            }
+            const lots = balance - balance % 1000;
+            const draw = r.timeline.find(item => item.pool === "自选资源" && item.t >= e.t);
+            detail.textContent = "到账后可兑 " + fmt(lots) + " 万" +
+              (balance > lots ? "，零头 " + fmt(balance - lots) + " 万" : "") +
+              (draw ? " · " + clock(draw.t) + (draw.t > r.chapter12At ? " 转入库存" : " 兑换") : "");
+          }
+          row.append(detail);
+        }
         card.append(row);
       }
       if (arrivals.length) hero?.querySelector(".time-cards")?.after(card);
@@ -4567,7 +4591,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     if (day < 4)
       window.northCarryCard?.(panel, result, r, reference,
         preview ? "建议预览" : { yield: "最高收益", fastest: day === 2 ? "最速任务" : "最速过章",
-          rest: "拒绝熬夜", ranking: "冲榜" }[id], input.career);
+          rest: "拒绝熬夜", ranking: "冲榜" }[id], input.career, input.seasonalEvents);
     if (adjustable) millControls(base, r, key);
     const fallback = !preview && !quick && result.contingencyRoute;
     if (
