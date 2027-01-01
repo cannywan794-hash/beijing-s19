@@ -326,6 +326,15 @@ window.northArmyOutdated = (result, input) => {
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       input.militaryMode === "exclude" && !input.localOpening && input.goosePriority !== false &&
+      (result.militaryRevision ?? 0) < 12 && basicStore() &&
+      input.stock?.every(v => v === input.stock[0])) {
+    const rates = input.production ?? input.prod ?? [];
+    const low = Math.min(...rates);
+    const extra = (Math.max(...rates) - low) * (input.morning - input.start) / 3600000;
+    if (rates.filter(v => v > low).length === 1 && extra >= 60000 && extra < 120000) return true;
+  }
+  if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
+      input.militaryMode === "exclude" && !input.localOpening && input.goosePriority !== false &&
       (result.militaryRevision ?? 0) < 11 && basicStore() &&
       input.stock?.[0] >= 270000 && input.stock[1] >= 270000 && input.stock[2] < 360000) {
     const hours = (input.morning / 60000 - 420 - Math.floor(input.start / 60000)) / 60;
@@ -3709,9 +3718,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           "第 12 章　" + changeTime(r.chapter12At, other.chapter12At),
         );
       }
-    } else if (opening?.[id] && (result.openingComparison?.quarryRush || result.openingComparison?.midnightStone)) {
+    } else if (opening?.[id] && (result.openingComparison?.quarryRush ||
+        result.openingComparison?.midnightStone || result.openingComparison?.rateLead)) {
       const other = freeOpening ? preferredHarvest(result, id) : opening[id];
-      const { at, delta } = result.openingComparison;
+      const { at, delta, rateLead } = result.openingComparison;
       const gain = Math.round(delta[id] * (freeOpening ? -1 : 1));
       const amount = gain === 0 ? "结余相同" : (gain > 0 ? "多 " : "少 ") +
         Math.abs(gain).toLocaleString("zh-CN") + " 资源";
@@ -3719,9 +3729,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         .map((n, i) => n === 2 ? "双" + "木铁石"[i] : n ? "木铁石"[i] : "").join("");
       const harvest = army(r) === army(other) ? "军屯仍为" + army(r) :
         "军屯从" + army(r) + "换为" + army(other);
+      const lead = {wood:"木材",iron:"铁矿",stone:"石料"}[rateLead];
+      const earlier = (r.chapter12At - other.chapter12At) / 60000;
       routeSwitch("data-opening-toggle", "useFreeOpening",
-        freeOpening ? "返回推荐顺序" : "对比自由安排",
-        harvest + "。切换三条路线后，本路线按" + dateLabel(at) + "结算，" + amount + "。",
+        freeOpening ? "返回推荐顺序" : lead && earlier > 0 ? "查看提前 " + earlier + " 分钟的方案" : "对比自由安排",
+        (lead ? lead + "时产较高，" : "") + harvest +
+          "。切换三条路线后，本路线按" + dateLabel(at) + "结算，" + amount + "。",
         "第12章　" + changeTime(r.chapter12At, other.chapter12At) +
           "\n外城完成　" + changeTime(r.end, other.end));
       if (result.openingComparison.midnightStone && id !== "rest" &&
