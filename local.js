@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 2 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 3 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -898,7 +898,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-mill-first-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -1030,6 +1030,8 @@ function routeSelection(result, priority) {
   const routes = {
     ...result.routes,
     ...(projected ? { fastest: projected } : {}),
+    ...(opening && result.useMillFirst && result.openingComparison?.millFirst
+      ? { rest: result.openingComparison.millFirst } : {}),
     ...(freeOpening ? opening : {}),
     ...(useAlternate ? { fastest: alternate } : {}),
     ...(useInvestment ? improved : {}),
@@ -2479,6 +2481,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             ? "已进入第四天，本次不再安排第三天提前投资。"
             : "",
         });
+    // A manual mill-first replay can outperform both defaults. Name the
+    // two unchanged plans by strategy instead of claiming a new ranking.
+    if (day === 1 && result.useMillFirst && routes.rest === result.openingComparison?.millFirst && routes.rest)
+      comparison = comparison.replace(/最高收益/g, "收益路线").replace(/最速过章/g, "过章路线");
     // The shared renderer expects the investment tab. After reset the
     // engine compares the fastest route instead. Ignore older saved tips
     // that don't identify that route.
@@ -4033,8 +4039,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         [["过章", from.chapter12At, to.chapter12At], ["外城完成", from.end, to.end]],
       );
     } else if (opening?.[id]) {
-      const otherPlan = freeOpening ? result.routes[id] : opening[id];
       const common = result.openingComparison;
+      const mill = id === "rest" && result.useMillFirst && common?.millFirst;
+      const otherPlan = freeOpening ? mill || result.routes[id] : opening[id];
       const optional = result.barracksReview || (input.goosePriority === false && input.career === "store");
       let heading = "第11章　" + changeTime(r.chapter11At, otherPlan.chapter11At) +
         "\n第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At);
@@ -4056,7 +4063,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           dateLabel(common.at) + " 比较，"
         : "切换后三条路线一起更新。按" + dateLabel(comparisonAt) + " 结算，";
       const delta = Math.round(common?.delta
-        ? common.delta[id] * (freeOpening ? -1 : 1)
+        ? (mill ? common.millFirstDelta : common.delta[id]) * (freeOpening ? -1 : 1)
         : otherPlan.comparisonExact - r.comparisonExact);
       const balance = delta
         ? (delta > 0 ? "多 " : "少 ") + Math.abs(delta).toLocaleString("zh-CN") + " 资源"
@@ -4177,6 +4184,21 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         message,
         heading,
       );
+      if (id === "rest" && !freeOpening && common?.millFirst) {
+        const other = mill ? result.routes.rest : common.millFirst;
+        const formation = plan => plan.timeline.find(e => e.kind === "cost" && e.key === "square").t;
+        const minutes = Math.abs(other.chapter12At - r.chapter12At) / 60000;
+        const gain = Math.round(other.comparisonExact - r.comparisonExact);
+        const change = gain ? (gain > 0 ? "多 " : "少 ") +
+          Math.abs(gain).toLocaleString("zh-CN") + " 资源" : "不变";
+        routeSwitch("data-mill-first-toggle", "useMillFirst",
+          mill ? "返回方圆阵优先" : "改为先升磨坊",
+          "军屯和选地不变。按 " + clock(comparisonAt) + " 结算，切换后结余" + change +
+          "。带入第13章时取外城完成时的库存。",
+          (mill ? "先学方圆阵，过章晚 " : "先升磨坊，过章早 ") + minutes + " 分钟",
+          [["方圆阵", formation(r), formation(other)], ["第12章", r.chapter12At, other.chapter12At],
+            ["外城完成", r.end, other.end]]);
+      }
     }
     if (improved?.[id]) {
       const gain = Math.round(
