@@ -4281,7 +4281,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     if (day < 4)
       window.northCarryCard?.(panel, result, r, reference,
         preview ? "建议预览" : { yield: "最高收益", fastest: day === 2 ? "最速任务" : "最速过章",
-          rest: "拒绝熬夜", ranking: "冲榜" }[id]);
+          rest: "拒绝熬夜", ranking: "冲榜" }[id], input.career);
     if (adjustable) millControls(base, r, key);
     const fallback = !preview && !quick && result.contingencyRoute;
     if (

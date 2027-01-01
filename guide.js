@@ -716,7 +716,7 @@ window.northSimBackup = ({
     const title = banner.querySelector("h1");
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    window.scrollTo({top: 0, left: 0, behavior: "instant"});
   }
   document.addEventListener("click", (e) => {
     if (
@@ -1194,7 +1194,18 @@ window.northSimBackup = ({
     const watched = new Set([start.id, reset.id, ...fields, "c13Career", "c13Grain2",
       "career", "store3", "store4", "captured", "migrated"]);
     function changed(event) {
-      if (watched.has(event.target.id)) sync();
+      const field = event.target;
+      if (!watched.has(field.id)) return;
+      // The chapter form refreshes its controls on input. Some date
+      // pickers commit only change. Forward a missing input only if the
+      // underlying controls are still on the other side of 07:00.
+      if (event.type === "change" && (field === start || field === reset)) {
+        const since = read(start) - minute(reset.value, "07:00");
+        const reviewing = second ? byId("c13Grain2Fields").hidden : byId("farm3").disabled;
+        if (Number.isFinite(since) && reviewing !== (since >= 0))
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      sync();
     }
     listen(mount, "input", changed);
     listen(mount, "change", changed);
@@ -1299,7 +1310,7 @@ window.northSimBackup = ({
   // Use the selected route's verified ledger, never its comparison wealth.
   // Carry only numbers that have the same meaning in both chapter forms.
   const carryStages = ["", "chapter1112", "chapter13", "chapter1415", "chapter1617"];
-  window.northCarryCard = (panel, result, route, reset, label) => {
+  window.northCarryCard = (panel, result, route, reset, label, career) => {
     const { day } = result, target = carryStages[day + 1];
     if (!target || ![1, 2, 3].includes(day) || result.partial || result.unconfirmed || route.completeReview ||
         !route.ledgerVerified || !Number.isFinite(route.chapterAt)) return;
@@ -1318,7 +1329,7 @@ window.northSimBackup = ({
     const nextReset = stamp(reset + 86400000).slice(0, 10);
     const units = row => row.map(v => String(Number((v / 10000).toFixed(4))));
     const data = {
-      target, date, time, nextReset, label,
+      target, date, time, nextReset, label, career,
       stock: units(stock), prod: units(finalProduction),
     };
     const { unused, expeditionRemaining = 0 } = route.economy;
@@ -1413,6 +1424,68 @@ window.northSimBackup = ({
     };
   }
 
+  // Each chapter owns its own job, charges and resource choices. A change
+  // from storekeeper can remove mixed choices from the live select, so
+  // obtain the replacement before dispatching any input or change event.
+  function offerCareer(dialog, target, career) {
+    if (!career || target === "chapter1617") return;
+    const second = target === "chapter13";
+    const job = byId(second ? "c13Career" : "career");
+    const next = [...job.options].find(o => o.value === career);
+    if (!next || next.disabled || job.value === career) return;
+    const previous = job.selectedOptions[0].textContent;
+    const box = document.createElement("section");
+    box.className = "north-carry-supplies north-carry-career";
+    box.innerHTML = '<label class="north-claimed11"><input type="checkbox" data-carry-career></label><p></p>';
+    const toggle = box.querySelector("input");
+    toggle.parentElement.append("沿用上阶段职业　" + previous + " → " + next.textContent);
+    const controls = [job], replacements = [];
+    const details = [];
+    for (const day of second ? [3] : [3, 4]) {
+      const count = byId((second ? "c13MilFarm" : "milFarm") + day);
+      const mode = byId((second ? "c13MilType" : "milType") + day);
+      controls.push(count, mode);
+      const auto = day === (second ? 3 : 4) && !count.dataset.manual;
+      const amount = auto ? (career === "store" ? "2" : "1") : count.value;
+      const title = "第" + (day === 3 ? "三" : "四") + "天军屯";
+      if (auto && amount !== count.value)
+        details.push(title + "默认 " + count.value + " → " + amount + " 次");
+      else if (!auto && count.value !== "")
+        details.push(title + "保留 " + amount + " 次");
+      if (career === "store" || /^[012]$/.test(mode.value)) continue;
+      const row = document.createElement("label");
+      row.hidden = true;
+      const choice = document.createElement("select");
+      choice.dataset.carryArmy = day;
+      choice.add(new Option("请选择", ""));
+      for (const o of mode.options)
+        if (/^[012]$/.test(o.value)) choice.add(new Option(o.textContent, o.value));
+      row.append(title + "原选「" + mode.selectedOptions[0].textContent + "」，请改选", choice);
+      box.append(row);
+      replacements.push({mode, choice});
+    }
+    if (career === "store" || job.value === "store")
+      details.push(career === "store" ? "请核对五谷丰登时间和地况" : "不再计算五谷丰登");
+    box.querySelector("p").textContent = details.length
+      ? "勾选后，" + details.join("，") + "。" : "不勾选则保留本页职业。";
+    dialog.querySelector('[role="status"]').before(box);
+    const original = controls.map(el => ({
+      el, value: el.value, manual: el.dataset.manual, disabled: el.disabled,
+    }));
+    return {
+      toggle,
+      update() {
+        for (const { choice } of replacements) choice.parentElement.hidden = !toggle.checked;
+        return toggle.checked && replacements.some(({ choice }) => !choice.value);
+      },
+      changed: () => next.disabled || !job.contains(next) || original.some(
+        ({el, value, manual, disabled}) => !el.isConnected || el.value !== value ||
+          el.dataset.manual !== manual || el.disabled !== disabled),
+      entries: () => [[job, career], ...replacements.map(({mode, choice}) => [mode, choice.value])],
+      summary: () => toggle.checked ? "职业已改为" + next.textContent + "。" : "职业仍为" + previous + "。",
+    };
+  }
+
   function receiveLedger(data, mount, submit, signal, save) {
     const { target, date, time, nextReset, label, stock, prod } = data;
     const second = target === "chapter13", fourth = target === "chapter1617";
@@ -1431,6 +1504,15 @@ window.northSimBackup = ({
     if (fields.some(([el]) => !el || !mount.contains(el))) return;
     const initial = fields.map(([el]) => el.value);
     const movingDay = fourth && byId("sDay").value !== schedule[0][1];
+    // A fourth-day review disables the third-day controls. A verified
+    // chapter 13 ledger always returns to the day before that reset.
+    // Keep the two farm4 balances separate via the normal time change.
+    const backToThird = target === "chapter1415" &&
+      byId("farm4").dataset.farmMode === "remaining" &&
+      (date < nextReset || (date === nextReset && time < "07:00"));
+    const available = el => !el.disabled || (backToThird &&
+      byId("farm4").dataset.farmMode === "remaining" &&
+      (el.id === "farm3" || (el.id === "milType3" && Number(byId("milFarm3").value) > 0)));
     const existing = resources.some(([el]) => el.value !== "") || movingDay;
     // Changing the day in chapter 16 normally clears today's military count.
     // Don't let this shortcut remove a manual setting as a side effect.
@@ -1445,10 +1527,10 @@ window.northSimBackup = ({
     dialog.className = "north-transfer north-carry-preview";
     dialog.setAttribute("aria-labelledby", "northCarryTitle");
     dialog.innerHTML =
-      '<h2 id="northCarryTitle">核对上阶段结余</h2><p></p>' +
+      '<h2 id="northCarryTitle" tabindex="-1" autofocus>核对上阶段结余</h2><p></p>' +
       '<table><thead><tr><th>资源</th><th>库存（万）</th><th>时产（万）</th></tr></thead><tbody></tbody></table>' +
       '<p class="north-carry-note"></p><label class="north-claimed11"><input type="checkbox">替换本页时间、库存和时产</label>' +
-      '<p role="status"></p><footer><button type="button" autofocus>取消</button>' +
+      '<p role="status"></p><footer><button type="button">取消</button>' +
       '<button type="button" class="north-next">确认填入</button></footer>';
     dialog.querySelector("p").textContent = label + " · 北京时间" +
       (fourth ? " · 第" + schedule[0][1] + "天" : "") + "\n" + date + " " + time;
@@ -1469,20 +1551,27 @@ window.northSimBackup = ({
     });
     const note = dialog.querySelector(".north-carry-note");
     note.textContent = "库存不含未开箱和剩余屯田。" +
-      (fourth ? "请核对开服日、章节和建筑等级。" :
+      (fourth ? "请核对开服日、章节和建筑等级。本页军屯和五谷丰登单独设置。" :
         "下次刷新 " + nextReset.slice(5).replace("-", "/") + " 07:00，请核对职业和任务。");
     const status = dialog.querySelector('[role="status"]');
+    if (backToThird) note.textContent += " 确认后回到第三天，第四天的复查余量会单独保留。";
     const [cancel, apply] = dialog.querySelectorAll("footer button");
     const allow = dialog.querySelector("input");
     allow.parentElement.hidden = !existing;
     const mismatch = blocked();
+    const career = !mismatch && offerCareer(dialog, target, data.career);
     const supplies = !mismatch && offerSupplies(dialog, target, data.balance);
     if (mismatch) {
       allow.parentElement.hidden = true;
       status.textContent = mismatch;
     } else if (existing) status.textContent = "本页已有设置，确认替换后需要重新规划。";
-    apply.disabled = existing || !!mismatch;
-    allow.onchange = () => { apply.disabled = !!mismatch || !allow.checked; };
+    const update = () => {
+      const incomplete = career && career.update();
+      apply.textContent = incomplete ? "请选军屯资源" : "确认填入";
+      apply.disabled = !!mismatch || (existing && !allow.checked) || !!incomplete;
+    };
+    dialog.addEventListener("change", update);
+    update();
     const close = () => dialog.close();
     cancel.onclick = close;
     signal.addEventListener("abort", close);
@@ -1495,13 +1584,15 @@ window.northSimBackup = ({
       const useSupplies = supplies?.toggle?.checked;
       const entries = useSupplies ? fields.concat(supplies.fields) : fields;
       const original = useSupplies ? initial.concat(supplies.before) : initial;
-      if (submit.disabled || blocked() || entries.some(([el], i) =>
-          !mount.contains(el) || el.disabled || el.value !== original[i])) {
+      const jobFields = career && career.toggle.checked ? career.entries() : [];
+      if (submit.disabled || blocked() || (career && (career.changed() || career.update())) ||
+          entries.some(([el], i) => el.value !== original[i]) ||
+          entries.concat(jobFields).some(([el]) => !mount.contains(el) || !available(el))) {
         status.textContent = "当前表单已变化，未填入。请返回上阶段重新核对。";
         apply.disabled = true;
         return;
       }
-      const changes = entries.filter(([el, value]) => el.value !== value);
+      const changes = entries.concat(jobFields).filter(([el, value]) => el.value !== value);
       for (const [el, value] of changes) el.value = value;
       for (const [el] of changes) {
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1513,7 +1604,7 @@ window.northSimBackup = ({
       report.setAttribute("role", "status");
       report.textContent = save?.() === false
         ? "已填入，未能保存。请在会话中检查保存状态。"
-        : "已带入" + label + "的预计结余。" +
+        : "已带入" + label + "的预计结余。" + (career ? career.summary() : "") +
           (useSupplies ? "已按账本替换补给。" : supplies ? "仍用本页原补给，请核对箱子和屯田。" : "") +
           (target === "chapter1415" && prod.some(v => Number(v) < 3)
             ? "有时产不足 3 万，请核对第 14 章产量任务是否已领奖。"
@@ -1522,6 +1613,8 @@ window.northSimBackup = ({
     };
     document.body.append(dialog);
     dialog.showModal();
+    // Older WebViews focus a button even with autofocus on the title.
+    dialog.scrollTop = 0;
   }
 
   function addSimulationReader(head, second, submit, signal, save) {
