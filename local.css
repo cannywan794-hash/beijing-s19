@@ -130,6 +130,13 @@
 .north-review-plots strong {
   color: var(--verd);
 }
+.north-review-plots .north-farm-reserve {
+  padding-top: 5px;
+  border-top: 1px solid var(--hair);
+  color: var(--verd);
+  font-weight: 600;
+  text-wrap: pretty;
+}
 .north-review-plots span span {
   white-space: nowrap;
 }

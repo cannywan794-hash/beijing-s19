@@ -330,13 +330,22 @@ window.northArmyOutdated = (result, input) => {
       input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
       input.goosePriority !== false && input.outerMode !== "manual" &&
       (result.supplyRevision ?? 0) < 4) return true;
-  const basicStore = (allowCredit = false) => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = (allowCredit = false, surplus = false) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
-    !input.firstFarmCount && !input.bandits && input.farmCount === 5 &&
+    !input.firstFarmCount && !input.bandits && (surplus ? input.farmCount > 5 : input.farmCount === 5) &&
     !input.boxes?.some(Boolean) && !input.claimed?.length &&
     !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
+  if (result.day === 1 && !result.surplusRevision && input?.career === "store" &&
+      input.militaryCount === 2 && input.militaryMode === "exclude" && !input.localOpening &&
+      input.start < input.morning && input.goosePriority !== false &&
+      !input.acquiredOuter?.some(Boolean) && basicStore(false, true)) {
+    const lv = input.levels;
+    if (lv.barracks === 5 && lv.warehouse === 5 && !lv.goose && !lv.forge && !lv.square &&
+        ["wood","iron","stone","mill"].every(k => lv[k] === 10) &&
+        ["might","intelligence","defence","speed"].every(k => lv[k] === 1)) return true;
+  }
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       input.militaryMode === "exclude" && !input.localOpening && input.goosePriority !== false &&
       (result.militaryRevision ?? 0) < 12 && basicStore() &&
@@ -2245,14 +2254,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     return route.timeline.filter(e => e.kind === "yield" && e.title.startsWith("外城"))
       .map(e => "木铁石"[e.production.findIndex(n => n > 0)]).filter(Boolean);
   }
-  function reviewSupply(route, pool, compact = false) {
+  function reviewSupply(route, pool, compact = false, separateReserve = false) {
     const counts = [0, 0, 0];
     for (const e of route.timeline)
       if (e.pool === pool) counts[e.resource] += e.count;
     const left = route.economy.unused[pool] ?? 0;
     const parts = counts.map((n, i) => n ? "木铁石"[i] + n : "").filter(Boolean);
     if (compact) return [...parts, ...(left ? ["余" + left] : [])].join("\n");
-    return (parts.join("、") || "未使用") + (left ? "，保留 " + left : "");
+    return (parts.join("、") || "未使用") + (left && !separateReserve ? "，保留 " + left : "");
   }
   function plotGroups(names) {
     const groups = [];
@@ -3405,15 +3414,27 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           summary.append(row);
         }
         for (const pool of ["屯田", "紫箱", "蓝箱"]) {
-          const text = reviewSupply(r, pool);
+          const next = pool === "屯田" && full && !input.firstFarmCount && input.start < input.morning;
+          const showReserve = next && input.farmCount > 5 && r.end >= input.morning;
+          const text = reviewSupply(r, pool, false, showReserve);
           if (pool !== "屯田" && text === "未使用") continue;
           const row = document.createElement("span");
-          const next = pool === "屯田" && full && !input.firstFarmCount && input.start < input.morning;
           const label = next ? "次日普通屯田" :
             pool === "屯田" && full && input.firstFarmCount ? "两天屯田合计" : pool;
           row.textContent = label + "　" + (next && input.farmCount === 0 ? "无可用次数" : text) +
             (pool === "屯田" && text.includes("保留") ? " 次" : "");
           summary.append(row);
+          if (showReserve) {
+            const left = r.economy.unused.屯田 ?? 0;
+            const used = r.timeline.reduce((n,e) => n + (e.pool === "屯田" ? e.count : 0),0);
+            const note = document.createElement("span");
+            note.className = "north-farm-reserve";
+            note.textContent = "已用 " + used + " / " + input.farmCount + " 次，";
+            const reserve = document.createElement("span");
+            reserve.textContent = "保留 " + left + " 次" + (left ? "（折合 " + left * 12 + " 万）" : "");
+            note.append(reserve);
+            summary.append(note);
+          }
         }
         const paired = !freeOpening && result.openingComparison?.paired?.[id];
         if (paired) {
@@ -3903,7 +3924,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       const harvest = common?.fixedHarvest;
       const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
-      const message = common?.raid
+      const message = common?.surplus
+        ? "切换后普通屯田保留 " + (otherPlan.economy.unused.屯田 ?? 0) + " 次。" +
+          timing + "计入未用屯田后" + balance + "。"
+        : common?.raid
         ? "讨贼方案按次日升级缺口开箱，未用的箱子和屯田可保留。" +
           timing + "所选路线预计" + balance + "。"
         : harvestName
@@ -3935,7 +3959,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
+        common?.surplus ? (freeOpening ? "返回按需屯田" : "对比自由安排")
+          : common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
           : harvestName ? (freeOpening ? "返回参考顺序" :
           common.earlyQuarry ? "对比早升石工所" : "对比自由安排")
           : common?.armyStart ? (freeOpening ? "返回镇军推荐" : "对比自由安排")
