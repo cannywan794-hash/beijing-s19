@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "5XINe0hG+xCpM83zw+9K2EZr7XroIa2XLREGNZUVKg0="], ["opening.html", "JMSXoo959YDtrE6YMaX6rHZTIjHm/YWHXFo3LFgC0Vk="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=df5127b9b77d", "31Enubd9YZ9vTbDFGFcPWMa70xJSjAFEm7Vfad2/WRg="], ["assets/browser-plan.js?v=a843dcfac3f2", "qEPc+sPyGjM2d6M+Wv07t5e2/9HuMjOjAU5nlzoXZzs="], ["planner.worker.js?v=ea559825390a", "6lWYJTkK1qTY/vjpesTWzrMwKjGmlXrRQjximuNYdbA="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "vsUakwKN9aoe6UpL3fepsOmgbLaOZuZ0HLvDsda0LXQ="]];
+var define_MANIFEST_default = [["index.html", "AoI5Sb8nUzaHDfrU/CmU0l8wAKuahkoqex6lCTFXrTA="], ["opening.html", "JMSXoo959YDtrE6YMaX6rHZTIjHm/YWHXFo3LFgC0Vk="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=df5127b9b77d", "31Enubd9YZ9vTbDFGFcPWMa70xJSjAFEm7Vfad2/WRg="], ["assets/browser-plan.js?v=a843dcfac3f2", "qEPc+sPyGjM2d6M+Wv07t5e2/9HuMjOjAU5nlzoXZzs="], ["planner.worker.js?v=ea559825390a", "6lWYJTkK1qTY/vjpesTWzrMwKjGmlXrRQjximuNYdbA="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "vsUakwKN9aoe6UpL3fepsOmgbLaOZuZ0HLvDsda0LXQ="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "f2eed74c6938";
+const name = prefix + "1d74b2c6308a";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -182,8 +182,11 @@ async function serve(request, key) {
     if (key === scope + "index.html" && keys.every((k) => ["from", "isappinstalled", "scene", "clicktime", "enterid"].includes(k)))
       return saved;
     const source = (request.referrer || "").split(/[?#]/, 1)[0];
-    if (key === scope + "opening.html" && (source === scope || source === scope + "index.html") && keys.length === 1 && keys[0] === "tool")
-      return saved;
+    if (source === scope || source === scope + "index.html") {
+      if (key === scope + "opening.html" && keys.length === 1 && keys[0] === "tool")
+        return saved;
+      if (key === scope + "fenglang/index.html" && !keys.length) return saved;
+    }
   }
   const abort = new AbortController();
   let timer;
@@ -195,9 +198,10 @@ async function serve(request, key) {
   });
   async function online() {
     const live = await fetch(request, { signal: abort.signal, cache: "no-cache" });
-    if (live.status === 200 && !live.redirected && (await live.clone().text()).includes("</html>"))
-      return live;
-    return saved;
+    if (live.status !== 200 || live.redirected) return saved;
+    const page = await live.clone().text();
+    const controls = key === scope + "index.html" ? ['id="guide"', 'id="stages"'] : key === scope + "opening.html" ? ['id="workspaceShell"', "<script>startPlanner("] : ['id="atlas"', 'id="card-grid"'];
+    return page.trimEnd().endsWith("</html>") && controls.every((id) => page.includes(id)) ? live : saved;
   }
   try {
     return await Promise.race([online(), deadline]);
