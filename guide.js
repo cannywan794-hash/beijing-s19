@@ -906,6 +906,18 @@ window.northSimBackup = ({
 
   // Keep selection separate from the live rotation. Commit through the same
   // input event as typing so the simulator owns validation and persistence.
+  function initialSummary({progression, chicken}, chapter, day, clock) {
+    const data = progression.chapters[chapter];
+    if (!data || !/^(?:[01]?\d|2[0-3]):?[0-5]\d$/.test(clock)) return "";
+    const digits = clock.replace(":", "");
+    const minutes = day * 1440 + Number(digits.slice(0, -2)) * 60 + Number(digits.slice(-2));
+    const bonus = minutes >= progression.noon ? progression.noonSlots : 0;
+    const inner = data.inner.reduce((a,b) => a + b, 0);
+    const earned = chicken.chapterRewards.slice(0, chapter - 1).reduce((a,b) => a + b, 0);
+    return "内城 " + inner + " 块 · 外城上限 " + (data.outer + bonus) + " 块" +
+      (bonus ? "（含午间 +" + bonus + "）" : "") +
+      "\n章节累计发放烤鸡 " + earned + " 只，请填剩余量。";
+  }
   function guideUpgrades(mount, listen, nodes) {
     const rows = byId("upRows"), levels = byId("upLevels");
     const list = byId("upListWrap"), detail = byId("upDetail");
@@ -2225,6 +2237,23 @@ window.northSimBackup = ({
     if (id === "land9") guideLandCoordinates(byId("l9Center"));
     if (id === "opening-simulator") {
       const desk = mount.querySelector(".sim-console");
+      const summary = document.createElement("div");
+      summary.className = "north-initial-summary";
+      summary.setAttribute("role", "status");
+      const initial = byId("initial-form");
+      initial.querySelector(".initial-clock-grid").after(summary);
+      nodes.push(summary);
+      function updateSummary() {
+        summary.textContent = initialSummary(window.OpeningSimulatorPresets,
+          Number(byId("initial-chapter").value), Number(byId("initial-day").value),
+          byId("initial-time").value);
+      }
+      listen(byId("initial-open"), "click", updateSummary);
+      for (const name of ["chapter", "time", "day"]) {
+        const field = byId("initial-" + name);
+        listen(field, "change", updateSummary);
+        listen(field, "input", updateSummary);
+      }
       addFormationPicker(desk, nodes);
       const jumps = document.createElement("nav");
       jumps.className = "north-sim-jumps";

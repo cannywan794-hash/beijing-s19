@@ -3211,3 +3211,13 @@ dialog.north-carry-preview {
   color: var(--ink);
   font-size: 14px;
 }
+
+.north-initial-summary:not(:empty) {
+  margin: 10px 0;
+  padding: 7px 10px;
+  border-inline-start: 3px solid #bb8841;
+  background: rgba(185, 139, 64, .1);
+  white-space: pre-line;
+  font-size: 14px;
+  line-height: 1.65;
+}
