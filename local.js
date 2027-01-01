@@ -895,7 +895,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -3430,13 +3430,15 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           list.after(box);
         }
       }
-      if (fourth) {
+      {
         const draws = r.timeline.filter(e => e.beforeReset && e.pool === "屯田");
-        if (draws.length) {
+        const lost = day === 3 && r.timeline.find(e =>
+          e.kind === "farm-overflow" && e.t === input.day4 && e.t > r.start)?.lost;
+        if (draws.length || lost) {
           const hint = document.createElement("div");
           hint.className = "north-farm-reset";
           const title = document.createElement("strong");
-          title.textContent = "屯田上限 20 次 · 刷新前先用";
+          title.textContent = "屯田上限 20 次 · " + (draws.length ? "刷新前先用" : "刷新提醒");
           hint.append(title);
           for (const e of draws) {
             const line = document.createElement("span");
@@ -3445,10 +3447,27 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             hint.append(line);
           }
           const note = document.createElement("span");
-          note.textContent = "已计入时间轴，给 07:00 新增的屯田留出次数。";
+          note.textContent = lost
+            ? "07:00 刷新时" + (draws.length ? "仍" : "") + "将损失 " + lost + " 次屯田。"
+            : "已计入时间轴，给 07:00 新增的屯田留出次数。";
           hint.append(note);
+          if (lost && !result.refined && !result.partial && input.task?.prod !== false &&
+              input.start < input.cutoff) {
+            const action = document.createElement("button");
+            action.type = "button";
+            action.className = "secondary";
+            action.dataset.tryFarm = "";
+            action.textContent = counterpart ? "查看优化后方案" : "试算提前屯田";
+            action.onclick = event => {
+              event.stopPropagation();
+              panel.querySelector(counterpart ? "[data-search-switch]" : "[data-local-more]")?.click();
+            };
+            hint.append(action);
+          }
           (hero.querySelector(".time-cards") ?? picker).after(hint);
         }
+      }
+      if (fourth) {
         const schedule = creditSchedule(r.timeline);
         if (schedule)
           (
