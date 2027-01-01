@@ -1059,6 +1059,13 @@ window.northSimBackup = ({
   }
   // Treat the split Beijing date and clock as civil minutes. Never use
   // the phone's timezone to choose which side of the 07:00 reset applies.
+  const minute = (date, time) =>
+    date && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+      ? Date.parse(date + "T" + time + ":00Z") / 60000 : NaN;
+  const stamp = value => new Date(value * 60000).toISOString().slice(0, 16);
+  const harvestTime = (second, current, morning) => Math.min(morning - 1, second
+    ? Math.max(Math.floor(current / 1440) * 1440 + 22 * 60, current + 60)
+    : current + 120);
   function scheduleGuide(second, mount, listen, nodes) {
     const start = byId(second ? "c13StartTime" : "startTime");
     const reset = byId(second ? "c13Day3Date" : "day4Date");
@@ -1067,11 +1074,7 @@ window.northSimBackup = ({
     const fields = second ? ["c13Grain2Time"] :
       ["captureTime", "migrateTime", "store3Time", "store4Time"];
     const date = field => mount.querySelector('[data-date-for="' + field.id + '"]');
-    const minute = (date, time) =>
-      date && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-        ? Date.parse(date + "T" + time + ":00Z") / 60000 : NaN;
     const read = field => minute(date(field).value, field.value);
-    const stamp = value => new Date(value * 60000).toISOString().slice(0, 16);
     const short = value => stamp(value).slice(5).replace("-", "/").replace("T", " ");
     const notify = field => {
       for (const name of ["input", "change"])
@@ -1164,13 +1167,12 @@ window.northSimBackup = ({
       }
       const store = byId(second ? "c13Career" : "career").value === "store";
       const planned = byId(second ? "c13Grain2" : "store3").value === "planned";
-      const evening = Math.floor(current / dayMinutes) * dayMinutes + 22 * 60;
       // A past day-two harvest is deliberately ignored by the original
       // form. It must never be moved to the future and paid out again.
       const grain = second ? "c13Grain2Time" : "store3Time";
       const past = second && read(byId(grain)) < current;
       check(grain, store && planned && since < 0, current, morning,
-        Math.min(morning - 1, second ? Math.max(evening, current + 60) : current + 120),
+        harvestTime(second, current, morning),
         past ? "时间已过，不补算五谷。尚未领取才需要修改。" :
           "请填" + day + " 07:00 前的五谷时间，已领取请选「已使用」。");
       if (!second) {
@@ -1486,7 +1488,87 @@ window.northSimBackup = ({
     };
   }
 
-  function receiveLedger(data, mount, submit, signal, save) {
+  // A blank inventory is not evidence of a new page. A player may have
+  // saved just the city or harvest times. On read failure keep their times.
+  function unusedChapter(session, target) {
+    try {
+      const saved = JSON.parse((window.northTemporary || localStorage).getItem("sanmou:web:sessions:v1"));
+      const pages = saved.schema === 1 && saved.sessions.find(s => s.id === session)?.pages;
+      return !!pages && typeof pages === "object" && !Array.isArray(pages) && !(target in pages);
+    } catch { return false; }
+  }
+
+  function offerTimes(dialog, mount, data, career, fresh) {
+    const second = data.target === "chapter13";
+    const current = minute(data.date, data.time);
+    const morning = minute(data.nextReset, "07:00");
+    const watched = new Map();
+    function watch(el) {
+      watched.set(el, el.value);
+      return el.value;
+    }
+    const job = watch(byId(second ? "c13Career" : "career"));
+    const city = [], grain = [];
+    function add(list, name, id, at) {
+      const date = mount.querySelector('[data-date-for="' + id + '"]');
+      const clock = byId(id);
+      const old = minute(watch(date), watch(clock));
+      const [d, t] = stamp(at).split("T");
+      const from = Number.isFinite(old) ? stamp(old).replace("T", " ") : "未填写";
+      list.push({ name, old, at, from, to: d + " " + t, entries: [[date, d], [clock, t]] });
+    }
+    if (!second) {
+      if (watch(byId("captured")) === "no") add(city, "攻占", "captureTime", current + 180);
+      if (watch(byId("migrated")) === "no") add(city, "迁城", "migrateTime", current + 300);
+    }
+    if (watch(byId(second ? "c13Grain2" : "store3")) === "planned")
+      add(grain, second ? "第二天五谷" : "第三天五谷", second ? "c13Grain2Time" : "store3Time",
+        harvestTime(second, current, morning));
+    if (!second && watch(byId("store4")) === "custom")
+      add(grain, "第四天五谷", "store4Time", morning + 60);
+    if (!city.length && !grain.length) return;
+    const status = dialog.querySelector('[role="status"]');
+    const section = () => {
+      const box = document.createElement("section");
+      box.className = "north-carry-supplies";
+      status.before(box);
+      return box;
+    };
+    let toggle;
+    if (city.some(x => x.at !== x.old)) {
+      const box = section();
+      box.innerHTML = '<label class="north-claimed11"><input type="checkbox" data-carry-city></label><p></p>';
+      toggle = box.querySelector("input");
+      toggle.parentElement.append("带入后 " + city.map(x =>
+        (x.at - current) / 60 + " 小时" + x.name).join("，"));
+      toggle.checked = fresh;
+      box.querySelector("p").textContent = city.map(x => x.name + "　" + x.to).join("\n") +
+        "\n不勾选则保留原时间\n" + city.map(x => x.name + "　" + x.from).join("\n");
+    }
+    // Never reschedule an existing harvest. A past one can already be
+    // included in the stock. At 06:59 there is no later pre-reset minute.
+    const store = () => (career?.toggle.checked ? data.career : job) === "store";
+    const estimate = x => fresh && x.at > current;
+    const harvest = grain.length ? section() : null;
+    if (harvest) {
+      const text = document.createElement("p");
+      text.textContent = grain.map(x => x.name + "　" + (estimate(x) ? "预计 " + x.to :
+        fresh ? "刷新前请核对是否已用" : "保留 " + x.from +
+          (x.old < current && second ? "（已过，不补算）" : ""))).join("\n") +
+          "\n若已领取，请在表单选「已使用」。";
+      harvest.append(text);
+    }
+    return {
+      update() { if (harvest) harvest.hidden = !store(); },
+      changed: () => [...watched].some(([el, value]) => !mount.contains(el) || el.value !== value),
+      entries: () => [
+        ...(toggle?.checked ? city : []),
+        ...(store() ? grain.filter(estimate) : []),
+      ].flatMap(x => x.entries),
+    };
+  }
+
+  function receiveLedger(data, mount, submit, signal, save, session) {
     const { target, date, time, nextReset, label, stock, prod } = data;
     const second = target === "chapter13", fourth = target === "chapter1617";
     const clock = second ? "c13StartTime" : fourth ? "sClock" : "startTime";
@@ -1554,18 +1636,21 @@ window.northSimBackup = ({
       (fourth ? "请核对开服日、章节和建筑等级。本页军屯和五谷丰登单独设置。" :
         "下次刷新 " + nextReset.slice(5).replace("-", "/") + " 07:00，请核对职业和任务。");
     const status = dialog.querySelector('[role="status"]');
-    if (backToThird) note.textContent += " 确认后回到第三天，第四天的复查余量会单独保留。";
+    const fresh = !fourth && !existing && unusedChapter(session, target);
+    if (backToThird && !fresh) note.textContent += " 确认后回到第三天，第四天的复查余量会单独保留。";
     const [cancel, apply] = dialog.querySelectorAll("footer button");
     const allow = dialog.querySelector("input");
     allow.parentElement.hidden = !existing;
     const mismatch = blocked();
     const career = !mismatch && offerCareer(dialog, target, data.career);
+    const times = !fourth ? offerTimes(dialog, mount, data, career, fresh) : null;
     const supplies = !mismatch && offerSupplies(dialog, target, data.balance);
     if (mismatch) {
       allow.parentElement.hidden = true;
       status.textContent = mismatch;
     } else if (existing) status.textContent = "本页已有设置，确认替换后需要重新规划。";
     const update = () => {
+      times?.update();
       const incomplete = career && career.update();
       apply.textContent = incomplete ? "请选军屯资源" : "确认填入";
       apply.disabled = !!mismatch || (existing && !allow.checked) || !!incomplete;
@@ -1584,15 +1669,16 @@ window.northSimBackup = ({
       const useSupplies = supplies?.toggle?.checked;
       const entries = useSupplies ? fields.concat(supplies.fields) : fields;
       const original = useSupplies ? initial.concat(supplies.before) : initial;
-      const jobFields = career && career.toggle.checked ? career.entries() : [];
+      const extras = [...(career && career.toggle.checked ? career.entries() : []), ...(times?.entries() || [])];
       if (submit.disabled || blocked() || (career && (career.changed() || career.update())) ||
+          times?.changed() ||
           entries.some(([el], i) => el.value !== original[i]) ||
-          entries.concat(jobFields).some(([el]) => !mount.contains(el) || !available(el))) {
+          entries.concat(extras).some(([el]) => !mount.contains(el) || !available(el))) {
         status.textContent = "当前表单已变化，未填入。请返回上阶段重新核对。";
         apply.disabled = true;
         return;
       }
-      const changes = entries.concat(jobFields).filter(([el, value]) => el.value !== value);
+      const changes = entries.concat(extras).filter(([el, value]) => el.value !== value);
       for (const [el, value] of changes) el.value = value;
       for (const [el] of changes) {
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2736,7 +2822,7 @@ window.northSimBackup = ({
     listen(mount, "north:receive-ledger", event => {
       if (event.detail.session !== session || event.detail.data.target !== id) return;
       show(names()[0], false);
-      receiveLedger(event.detail.data, mount, submit, signal, save);
+      receiveLedger(event.detail.data, mount, submit, signal, save, session);
     });
     if (readSimulation) listen(mount, "north:read-simulation", (event) => {
       show(names()[0], false);
