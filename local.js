@@ -448,6 +448,9 @@ window.northArmyOutdated = (result, input) => {
           input.balanceAllocation))
     );
   const rank = result.routes?.ranking?.ranking;
+  if (result.day === 4 && Object.values(result.routes ?? {}).some(r =>
+    r && !r.ranking && !r.receiptAudit && r.timeline?.some(e =>
+      e.kind === "farm-overflow" && e.t > input?.start && e.t % 1440 === 420))) return true;
   if (result.day === 4 && rank?.basicGain != null && !rank.optionalResearch) return true;
   if (result.day !== 4 || result.militaryRevision >= 6) return false;
   if (
@@ -2752,6 +2755,44 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       '</summary><p>木 / 铁 / 石，按实际数量显示。时产变化从标注时间起生效，五谷一次到账。</p>' +
       lines.join("") + "</details>";
   }
+  function dailyReceipts(route) {
+    if (day !== 4 || !route.ledgerVerified || !route.receiptAudit?.length) return "";
+    const groups = new Map();
+    const packs = ["屯田", "金箱", "紫箱（2万）", "紫箱", "蓝箱", "自选资源"];
+    const materials = ["木材", "铁矿", "石料"];
+    let lost = 0;
+    for (const row of route.receiptAudit) {
+      if (!groups.has(row.t)) groups.set(row.t, []);
+      const parts = [];
+      if (row.amount) {
+        row.amount.forEach((n, i) => {
+          if (n) parts.push(materials[i] + " " + fmt(n) + " 万");
+        });
+      } else {
+        row.supplied.forEach((n, i) => {
+          if (n) parts.push(packs[i] + (i === 5 ? " " + fmt(n) + " 万" : " × " + n));
+        });
+      }
+      lost += row.lost || 0;
+      const warning = row.lost ? '<strong>超出 20 次上限，损失 ' + row.lost + ' 次</strong>' : "";
+      const name = row.military ? "军屯" : row.source || "补给";
+      groups.get(row.t).push('<li><span>' + esc(name) + '</span><b>' +
+        (parts.map(part => "<i>" + esc(part) + "</i>").join("、") || "未入账") +
+        '</b>' + warning + '</li>');
+    }
+    const blocks = [];
+    for (const [t, list] of groups) {
+      const late = t > route.end;
+      blocks.push('<section' + (late ? ' class="settlement"' : '') + '><h4>' +
+        time(t) + (late ? ' · 仅结算' : '') + '</h4><ul>' + list.join("") + '</ul></section>');
+    }
+    return '<details class="north-supplies"><summary>补给核对 · ' + groups.size +
+      ' 个时点' + (lost ? ' · 屯田损失 ' + lost + ' 次' : '') + '</summary><small>' +
+      '箱子、屯田和自选按实际到账列出，使用时再计入库存。' +
+      (route.receiptAudit.at(-1).t > route.end ?
+        '「仅结算」只用于比较路线结余，不能用于此前的升级。' : '') +
+      '</small>' + blocks.join("") + '</details>';
+  }
   function taskReceipts(route) {
     if (!route.ledgerVerified || !Array.isArray(route.taskAudit) || !route.taskAudit.length)
       return "";
@@ -3382,6 +3423,24 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }
       }
       if (fourth) {
+        const draws = r.timeline.filter(e => e.beforeReset && e.pool === "屯田");
+        if (draws.length) {
+          const hint = document.createElement("div");
+          hint.className = "north-farm-reset";
+          const title = document.createElement("strong");
+          title.textContent = "屯田上限 20 次 · 刷新前先用";
+          hint.append(title);
+          for (const e of draws) {
+            const line = document.createElement("span");
+            line.textContent = time(e.t) + "　" + ["木材", "铁矿", "石料"][e.resource] +
+              " × " + e.count + "（共 " + fmt(e.unit * e.count) + " 万）";
+            hint.append(line);
+          }
+          const note = document.createElement("span");
+          note.textContent = "已计入时间轴，给 07:00 新增的屯田留出次数。";
+          hint.append(note);
+          (hero.querySelector(".time-cards") ?? picker).after(hint);
+        }
         const schedule = creditSchedule(r.timeline);
         if (schedule)
           (
@@ -4468,7 +4527,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         ["期末库存", e.stock],
         ["最终时产", e.finalProduction],
       ]) +
-      outerSchedule(r) + innerReceipts(r) + taskReceipts(r) +
+      outerSchedule(r) + innerReceipts(r) + taskReceipts(r) + dailyReceipts(r) +
       "<p>展开查看每一步，资源顺序为木、铁、石</p>" +
       ledgerSteps(r, true);
     bindReceipts(book);

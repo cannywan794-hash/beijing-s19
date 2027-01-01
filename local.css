@@ -487,22 +487,51 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+.local-ledger .north-supplies,
 .local-ledger .north-receipts {
   margin-top: 12px;
   color: inherit;
   font-size: 14px;
 }
+.north-supplies summary,
 .north-receipts summary {
   padding: 12px 0;
   color: var(--verd);
   font-weight: 600;
   cursor: pointer;
 }
+.north-supplies ul,
 .north-receipts ul {
   list-style: none;
   padding: 0;
   margin: 8px 0;
 }
+.north-supplies h4 {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--verd);
+}
+.north-supplies .settlement h4,
+.north-supplies strong { color: var(--cinnabar); }
+.north-supplies li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 4px 0;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.north-supplies li span { color: var(--ink-2); }
+.north-supplies li b { margin-left: auto; }
+.north-supplies li i {
+  display: inline-block;
+  max-width: 100%;
+  font-style: normal;
+}
+.north-supplies li strong { width: 100%; }
 .north-receipts li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

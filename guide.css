@@ -191,6 +191,7 @@
 }
 .north-rank-changes dd.is-loss { color: var(--cinnabar); }
 .north-rank-changes small { display: block; margin-bottom: 6px; }
+.north-farm-reset,
 .north-troop-gate {
   display: grid;
   gap: 4px;
@@ -204,10 +205,16 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
+.north-farm-reset strong,
 .north-troop-gate strong {
   color: var(--verd);
   font-size: 14px;
 }
+.result-hero .north-farm-reset {
+  margin-block: 10px;
+  border-left-color: var(--cinnabar);
+}
+.north-farm-reset strong { color: var(--cinnabar); }
 @media (max-width: 390px) {
   [data-active-tool="chapter1617"] .result-hero .recommend .rec em {
     word-break: keep-all;
