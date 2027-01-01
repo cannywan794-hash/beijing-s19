@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "k7zq0lyEh9vdEkUJp3PN24gX6xW5olKL2jADqMRuPio="], ["opening.html", "uHE0HMKPnUA+2Pbi0SdXWLJ1wK7d+YdwXUE7itTR2Bw="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b3513bfcf909", "s1E7/PkJQGM9QgTdv8j2vLJmAclLbzf5WDkHGOrsPRs="], ["assets/browser-plan.js?v=eca7819e1971", "7KeBnhlxBCByhYX+JYnTbhkiZHzocyf2UCTw3aNQQsY="], ["planner.worker.js?v=c10c4c78627f", "wQxMeGJ/oTq+9/PZN1VxeqR7FzUR2KA+GZrEMUpGROA="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "l6dRvYqgPoLooCLAOTswy5j2iKQ8TrvH5xBrcNsdFu4="]];
+var define_MANIFEST_default = [["index.html", "k7zq0lyEh9vdEkUJp3PN24gX6xW5olKL2jADqMRuPio="], ["opening.html", "xKsecL8ILr/GgKopkCYBJmNR311NGWTQx7DEix53xhY="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b3513bfcf909", "s1E7/PkJQGM9QgTdv8j2vLJmAclLbzf5WDkHGOrsPRs="], ["assets/browser-plan.js?v=434cc73df492", "Q0zHPfSSh1yXNO/FyC9moKxZH+BtwXKVrBkj/f9/ixk="], ["planner.worker.js?v=beef98dff076", "vu+Y3/B2Bvv/2OnOZx1Bnz/HoR9LFn/d/+Sa8nmAk40="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "l6dRvYqgPoLooCLAOTswy5j2iKQ8TrvH5xBrcNsdFu4="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "b19310b35bbc";
+const name = prefix + "970a801fddc0";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -80,7 +80,7 @@ self.addEventListener("activate", (event) => {
         const page = tab.url.split(/[?#]/)[0];
         if (page !== scope + "mobile.html" && page !== scope + "opening.html") continue;
         try {
-          tab.postMessage({ type: "north-planner-ready", version: "30ddbb3d5d18" });
+          tab.postMessage({ type: "north-planner-ready", version: "305929dc674f" });
         } catch {
         }
       }

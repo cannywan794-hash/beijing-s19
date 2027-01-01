@@ -272,6 +272,11 @@ function changedHarvest(input) {
 }
 window.northArmyOutdated = (result, input) => {
   if (!result) return false;
+  if (result.day === 1 && !result.limitedHarvestRevision && input?.start < input?.morning &&
+      input.levels?.palace === 6 && input.career === "store" && !input.firstFarmCount &&
+      Number.isInteger(input.farmCount) && input.farmCount >= 0 && input.farmCount < 5 &&
+      input.militaryCount === 2 && input.goosePriority !== false && input.outerMode !== "manual" &&
+      !input.review && !input.reviewLandCount && !input.acquiredOuter?.some(Boolean)) return true;
   if (result.day === 1 && !result.palaceRevision && input?.start < input?.morning &&
       !input.review && !input.reviewLandCount && !input.acquiredOuter?.some(Boolean) &&
       input.goosePriority !== false && input.levels?.palace >= 7) {
@@ -3403,8 +3408,11 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           const text = reviewSupply(r, pool);
           if (pool !== "屯田" && text === "未使用") continue;
           const row = document.createElement("span");
-          const label = pool === "屯田" && full && input.firstFarmCount ? "两天屯田合计" : pool;
-          row.textContent = label + "　" + text + (pool === "屯田" && text.includes("保留") ? " 次" : "");
+          const next = pool === "屯田" && full && !input.firstFarmCount && input.start < input.morning;
+          const label = next ? "次日普通屯田" :
+            pool === "屯田" && full && input.firstFarmCount ? "两天屯田合计" : pool;
+          row.textContent = label + "　" + (next && input.farmCount === 0 ? "无可用次数" : text) +
+            (pool === "屯田" && text.includes("保留") ? " 次" : "");
           summary.append(row);
         }
         const paired = !freeOpening && result.openingComparison?.paired?.[id];
