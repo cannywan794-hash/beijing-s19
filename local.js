@@ -271,6 +271,14 @@ function changedHarvest(input) {
     (input.grain3 !== "used" && shifted(before ? input.landRows3 : input.currentLandRows));
 }
 window.northArmyOutdated = (result, input) => {
+  if (!result || !input) return false;
+  if (result.day === 1 && !result.palaceRevision && input?.start < input.morning &&
+      !input.review && !input.reviewLandCount && !input.acquiredOuter?.some(Boolean) &&
+      input.goosePriority !== false && input.levels?.palace >= 7) {
+    const lv = input.levels;
+    if (lv.barracks >= 7 && lv.warehouse >= 7 && (lv.barracks < 10 || !lv.forge ||
+        ["might","intelligence","defence","speed"].some(k => lv[k] < 3))) return true;
+  }
   if (result.day === 2)
     return (
       ((result.timedRevision ?? 0) < 4 && input?.career === "store" && changedHarvest(input)) ||
@@ -3385,8 +3393,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         } else batch("新增顺序", plots);
         if (full && r.choice?.military?.some(Boolean)) {
           const row = document.createElement("span");
-          row.textContent = "军屯　" + r.choice.military.map((n, i) =>
-            n ? "木铁石"[i] + n : "").filter(Boolean).join("、");
+          row.textContent = r.timeline.some(e => e.kind === "income" && e.title.startsWith("军屯 · "))
+            ? "军屯　" + r.choice.military.map((n, i) =>
+              n ? "木铁石"[i] + n : "").filter(Boolean).join("、")
+            : "军屯　达标前未使用";
           summary.append(row);
         }
         for (const pool of ["屯田", "紫箱", "蓝箱"]) {

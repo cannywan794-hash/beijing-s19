@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-360db23678a2";
+  const version = "S19-c10c4c78627f";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1976,6 +1976,37 @@ window.northSimBackup = ({
     document.documentElement.classList.toggle("north-storage-blocked", blocked);
     updates?.mount(id, banner, save);
     if (id === "chapter1112" && byId("firstFarmOptions")) {
+      // The level and the receipt are independent. The barracks checkbox
+      // also has an intermediate (Lv.7 only) state on touch screens.
+      const receipts = document.createElement("p");
+      receipts.className = "north-morning north-first-receipts";
+      receipts.setAttribute("role", "status");
+      byId("claim86").closest(".in-card").querySelector(".card-head").after(receipts);
+      nodes.push(receipts);
+      const goals = [
+        [82,"palace",7,"君王殿"], [85,"barracks",7,"军营"], [86,"barracks",10,"军营"],
+        [91,"warehouse",7,"仓库"], [87,"might",3,"勇武"], [88,"intelligence",3,"多谋"],
+        [89,"defence",3,"铁壁"], [90,"speed",3,"神速"],
+      ];
+      const showReceipts = () => {
+        const pending = [];
+        for (const [id, key, goal, label] of goals) {
+          const level = byId("lv_" + key);
+          if (!level.disabled && level.valueAsNumber >= goal && !byId("claim" + id).checked)
+            pending.push(label + goal + "级");
+        }
+        const army = byId("claim86").checked ? "已领到 10 级" :
+          byId("claim85").checked ? "仅领 7 级" : "未领取";
+        const status = Number(byId("lv_barracks").value) >= 7 ? "军营奖励" + army + "。" : "";
+        const text = status + (pending.length
+          ? "规划开始时会计入" + pending.join("、") + "的奖励。已领的请勾选，并填领奖后的库存。"
+          : "");
+        receipts.hidden = !text;
+        if (receipts.textContent !== text) receipts.textContent = text;
+      };
+      listen(mount, "change", showReceipts);
+      listen(mount, "input", showReceipts);
+      showReceipts();
       const note = document.createElement("p");
       note.className = "north-morning";
       note.setAttribute("role", "status");
