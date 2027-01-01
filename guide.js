@@ -758,6 +758,32 @@ window.northSimBackup = ({
   };
   // Keep the map and counts on the full filtered set. Only render a page
   // of editable rows on phones, even when selecting a distant pin.
+  function guideLandCoordinates(field) {
+    if (field.closest(".north-coordinate")) return;
+    // Most numeric phone keyboards have no separator. Keep the single
+    // field so pasted game coordinates (including a city name) still work.
+    const row = document.createElement("div");
+    row.className = "north-coordinate";
+    field.before(row);
+    const comma = document.createElement("button");
+    comma.type = "button";
+    comma.className = "secondary";
+    comma.textContent = "插入逗号";
+    comma.onpointerdown = (event) => event.preventDefault();
+    comma.onclick = () => {
+      field.focus();
+      const separator = field.value.search(/[,，.。]/);
+      if (separator >= 0) {
+        field.setSelectionRange(separator + 1, separator + 1);
+      } else if (field.value.length) {
+        const at = field.selectionStart || field.value.length;
+        field.setRangeText(",", at, at, "end");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    row.append(field, comma);
+  }
+
   window.northLandPager = (root, view, redraw, save) => {
     const get = selector => root.querySelector(selector);
     const result = get("#l9Result");
@@ -2193,31 +2219,7 @@ window.northSimBackup = ({
     }
     if (id === "upgrades" && !mount.querySelector(".north-up-search"))
       guideUpgrades(mount, listen, nodes);
-    if (id === "land9") {
-      // Most numeric phone keyboards have no separator. Keep the single
-      // field so pasted game coordinates (including a city name) still work.
-      const field = byId("l9Center");
-      const row = document.createElement("div");
-      row.className = "north-coordinate";
-      field.before(row);
-      const comma = document.createElement("button");
-      comma.type = "button";
-      comma.className = "secondary";
-      comma.textContent = "插入逗号";
-      comma.onpointerdown = (event) => event.preventDefault();
-      comma.onclick = () => {
-        field.focus();
-        const separator = field.value.search(/[,，.。]/);
-        if (separator >= 0) {
-          field.setSelectionRange(separator + 1, separator + 1);
-        } else if (field.value.length) {
-          const at = field.selectionStart || field.value.length;
-          field.setRangeText(",", at, at, "end");
-          field.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      };
-      row.append(field, comma);
-    }
+    if (id === "land9") guideLandCoordinates(byId("l9Center"));
     if (id === "opening-simulator") {
       const desk = mount.querySelector(".sim-console");
       addFormationPicker(desk, nodes);

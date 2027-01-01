@@ -1,7 +1,7 @@
-var define_MANIFEST_default = [["index.html", "k7zq0lyEh9vdEkUJp3PN24gX6xW5olKL2jADqMRuPio="], ["opening.html", "xKsecL8ILr/GgKopkCYBJmNR311NGWTQx7DEix53xhY="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b3513bfcf909", "s1E7/PkJQGM9QgTdv8j2vLJmAclLbzf5WDkHGOrsPRs="], ["assets/browser-plan.js?v=434cc73df492", "Q0zHPfSSh1yXNO/FyC9moKxZH+BtwXKVrBkj/f9/ixk="], ["planner.worker.js?v=beef98dff076", "vu+Y3/B2Bvv/2OnOZx1Bnz/HoR9LFn/d/+Sa8nmAk40="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "l6dRvYqgPoLooCLAOTswy5j2iKQ8TrvH5xBrcNsdFu4="]];
+var define_MANIFEST_default = [["index.html", "hYd9B7aGpaSpa/+RtQE1609VmLh9Bma+bM4LHvSHEo4="], ["opening.html", "WABLjF3h3/u5lHR7lIfHcjrbYpLLCZoHbHsurA9CQs4="], ["seal.svg", "LHI2vdcDXyUjl8M1Oa/OQXqzSIvauwalmk/rOA03rVU="], ["mobile.css?v=b3513bfcf909", "s1E7/PkJQGM9QgTdv8j2vLJmAclLbzf5WDkHGOrsPRs="], ["assets/browser-plan.js?v=234ac81036ca", "I0rIEDbKfNEEB8j2kSnv67FwG3Qh+0BGEJ0Ry/BsHuw="], ["planner.worker.js?v=beef98dff076", "vu+Y3/B2Bvv/2OnOZx1Bnz/HoR9LFn/d/+Sa8nmAk40="], ["assets/seasons-1DH91kQv.json", "1rgxKVImnA6iIfA3YCPn43B6Ww2Un4jSPiQwumd+bFA="], ["assets/s19-CXPE4ApV.json", "H9eFPki59wh5+q03svxq0sCe4hDe04vUvXGv3BycLHk="], ["assets/s18-tbeJIu8I.json", "FTXLjtkFy3NzJ/RWaGox8ioQJsbDn9V2fzdHSIrNTAE="], ["assets/s17-Z7zLz2d-.json", "kd2jLW4mUGui65NhCW9OX4eAr0JLeVHmNaUyOgwZfxs="], ["fenglang/index.html", "l6dRvYqgPoLooCLAOTswy5j2iKQ8TrvH5xBrcNsdFu4="]];
 const scope = self.registration.scope;
 const prefix = "s19:" + scope + ":";
-const name = prefix + "970a801fddc0";
+const name = prefix + "3845378ca84f";
 const files = new Map(
   define_MANIFEST_default.map(([file, integrity]) => [
     new URL(file, scope).href,
@@ -12,7 +12,7 @@ async function inlineFiles() {
   var _a;
   if (typeof MessageChannel === "undefined" || typeof TextEncoder === "undefined" || !((_a = self.crypto) == null ? void 0 : _a.subtle) || !self.clients.matchAll) return;
   const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const mobile = clients.find((client) => client.url.split(/[?#]/)[0] === scope + "mobile.html");
+  const mobile = clients.find((client) => embeddedPage(client.url.split(/[?#]/)[0]));
   if (!mobile) return;
   const { port1, port2 } = new MessageChannel();
   let timer;
@@ -78,9 +78,9 @@ self.addEventListener("activate", (event) => {
       const tabs = await self.clients.matchAll({ type: "window" }).catch(() => []);
       for (const tab of tabs) {
         const page = tab.url.split(/[?#]/)[0];
-        if (page !== scope + "mobile.html" && page !== scope + "opening.html") continue;
+        if (!embeddedPage(page) && page !== scope + "opening.html") continue;
         try {
-          tab.postMessage({ type: "north-planner-ready", version: "305929dc674f" });
+          tab.postMessage({ type: "north-planner-ready", version: "d1713be2adb2" });
         } catch {
         }
       }
@@ -99,6 +99,9 @@ function cacheKey(request) {
     url.searchParams.delete("retry");
   }
   if (files.has(url.href)) return url.href;
+}
+function embeddedPage(url) {
+  return url === scope + "mobile.html" || url === scope + "land9.html";
 }
 async function mobilePage(request) {
   const standard = new URL("opening.html", scope);
@@ -206,7 +209,7 @@ async function serve(request, key) {
 }
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.mode === "navigate" && request.method === "GET" && request.url.split(/[?#]/, 1)[0] === scope + "mobile.html") {
+  if (request.mode === "navigate" && request.method === "GET" && embeddedPage(request.url.split(/[?#]/, 1)[0])) {
     event.respondWith(mobilePage(request));
     return;
   }
