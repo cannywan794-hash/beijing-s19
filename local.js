@@ -330,22 +330,25 @@ window.northArmyOutdated = (result, input) => {
       input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
       input.goosePriority !== false && input.outerMode !== "manual" &&
       (result.supplyRevision ?? 0) < 4) return true;
-  const basicStore = (allowCredit = false, surplus = false, fixed = false, boxed = false) => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = ({ allowCredit = false, surplus = false, fixed = false, boxed = false, timed = false } = {}) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && (surplus ? input.farmCount > 5 : input.farmCount === 5) &&
     !!input.boxes?.some(Boolean) === boxed && !input.claimed?.length &&
-    !input.extraCurrent?.some(Boolean) && !!input.extraNext?.some(Boolean) === fixed &&
-    (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
+    !input.extraCurrent?.some(Boolean) && (timed || !!input.extraNext?.some(Boolean) === fixed) &&
+    (allowCredit || (!input.flexCurrent && !input.flexNext)) &&
+    (timed ? input.seasonalEvents?.length && input.seasonalEvents.every(e =>
+      !e.flexible && e.t >= input.morning && e.fixed?.some(n => n > 0)) : !input.seasonalEvents?.length) &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
   if (result.day === 1 && input?.career === "store" &&
       input.militaryCount === 2 && input.militaryMode === "exclude" && !input.localOpening &&
       input.start < input.morning && input.goosePriority !== false &&
       !input.acquiredOuter?.some(Boolean) &&
-      ((!result.palaceBoxRevision && basicStore(false,false,false,true) &&
+      ((!result.palaceBoxRevision && basicStore({ boxed: true }) &&
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
-       (!result.surplusRevision && basicStore(false, true)) ||
-       (!result.fixedIncomeRevision && basicStore(false, false, true)))) {
+       (!result.surplusRevision && basicStore({ surplus: true })) ||
+       (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
+       (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
     if (lv.barracks === 5 && lv.warehouse === 5 && !lv.goose && !lv.forge && !lv.square &&
         ["wood","iron","stone","mill"].every(k => lv[k] === 10) &&
@@ -383,7 +386,7 @@ window.northArmyOutdated = (result, input) => {
   if (result.day === 1 && !result.refined && input?.career === "store" &&
       input.militaryCount === 2 && String(input.militaryMode) === "2" &&
       (input.flexCurrent >= 1000 || input.flexNext >= 1000) &&
-      input.start < input.morning && input.goosePriority !== false && basicStore(true))
+      input.start < input.morning && input.goosePriority !== false && basicStore({ allowCredit: true }))
     return (result.supplyRevision ?? 0) < 3;
   if (result.day === 1 && input?.career === "store" && input.militaryCount === 2 &&
       ["0", "1", "2", "WS", "IS"].includes(String(input.militaryMode)) &&
@@ -3981,11 +3984,15 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           heading = earlier
             ? "第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At)
             : "第12章均在 " + dateLabel(r.chapter12At) + " 通过";
-        const delay = earlier
-          ? (earlier > 0 ? "早 " : "晚 ") + Math.abs(earlier) + " 分钟，" : "";
+        const shift = n => (n > 0 ? "早 " : "晚 ") + Math.abs(n) + " 分钟";
+        const first = (r.chapter11At - otherPlan.chapter11At) / 60000;
+        const delay = first && input.seasonalEvents?.length
+          ? "第11章" + shift(first) + "，第12章" + (earlier ? shift(earlier) : "不变") + "。\n"
+          : earlier ? shift(earlier) + "，" : "";
         fixedNote = delay + "军屯" + (sameArmy ? "仍为" + armyText(r) :
           "由" + armyText(r) + "改为" + armyText(otherPlan)) +
           (boxed ? "\n" + boxChange(r,otherPlan) + "\n" :
+            input.seasonalEvents?.length ? "\n三条路线同步切换，到账时间不变。\n" :
             "\n三条路线同步切换，07:00 补给不变。\n") +
           "按" + dateLabel(common.at) + " 结算，" + balance + "。";
       }
@@ -4208,6 +4215,35 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         text,
         heading,
       );
+    }
+    if (day === 1 && input.seasonalEvents?.length && !preview) {
+      // Read the active timeline, including a switched or restored plan.
+      // A future receipt may affect the comparison but cannot pay a step.
+      const arrivals = input.seasonalEvents.filter(e => e.flexible || e.fixed.some(Boolean))
+        .sort((a,b) => a.t - b.t);
+      const card = document.createElement(arrivals.length > 1 ? "details" : "div");
+      card.className = "north-arrivals";
+      if (arrivals.length > 1) {
+        const summary = document.createElement("summary");
+        summary.textContent = "定时补给 · " + arrivals.length + " 笔，首笔 " + dateLabel(arrivals[0].t);
+        card.append(summary);
+      }
+      for (const e of arrivals) {
+        const row = document.createElement("div");
+        const label = document.createElement("strong");
+        label.textContent = dateLabel(e.t) + " 到账";
+        const amounts = e.fixed.map((v,i) => v ? ["木材","铁矿","石料"][i] + " " + fmt(v*10000) + " 万" : "");
+        if (e.flexible) amounts.push("可分配 " + fmt(e.flexible*10000) + " 万");
+        const note = document.createElement("span");
+        const next = r.timeline.find(item => item.kind === "cost" && item.t >= e.t);
+        note.textContent = next
+          ? "下一步　" + clock(next.t) + " " + next.title
+          : e.t > r.end ? (e.t <= comparisonAt ? "仅计入对比结算" : "本路线结束后到账")
+          : "到账后无需再升级";
+        row.append(label, document.createTextNode(amounts.filter(Boolean).join("、")), note);
+        card.append(row);
+      }
+      if (arrivals.length) hero?.querySelector(".time-cards")?.after(card);
     }
     const orders = day === 1 && result.openingOrders;
     if (trial && !preview) hero?.querySelector(".time-cards")?.after(trial);
