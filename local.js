@@ -330,17 +330,19 @@ window.northArmyOutdated = (result, input) => {
       input.levels?.palace === 6 && !input.firstFarmCount && input.farmCount === 5 &&
       input.goosePriority !== false && input.outerMode !== "manual" &&
       (result.supplyRevision ?? 0) < 4) return true;
-  const basicStore = (allowCredit = false, surplus = false) => !input.openingOrders && input.outerMode !== "manual" &&
+  const basicStore = (allowCredit = false, surplus = false, fixed = false) => !input.openingOrders && input.outerMode !== "manual" &&
     input.levels?.palace === 6 &&
     !input.firstFarmCount && !input.bandits && (surplus ? input.farmCount > 5 : input.farmCount === 5) &&
     !input.boxes?.some(Boolean) && !input.claimed?.length &&
-    !input.extraCurrent?.some(Boolean) && !input.extraNext?.some(Boolean) &&
+    !input.extraCurrent?.some(Boolean) && !!input.extraNext?.some(Boolean) === fixed &&
     (allowCredit || (!input.flexCurrent && !input.flexNext)) && !input.seasonalEvents?.length &&
     !input.incomeEvents?.length && !input.review && !input.reviewLandCount;
-  if (result.day === 1 && !result.surplusRevision && input?.career === "store" &&
+  if (result.day === 1 && input?.career === "store" &&
       input.militaryCount === 2 && input.militaryMode === "exclude" && !input.localOpening &&
       input.start < input.morning && input.goosePriority !== false &&
-      !input.acquiredOuter?.some(Boolean) && basicStore(false, true)) {
+      !input.acquiredOuter?.some(Boolean) &&
+      ((!result.surplusRevision && basicStore(false, true)) ||
+       (!result.fixedIncomeRevision && basicStore(false, false, true)))) {
     const lv = input.levels;
     if (lv.barracks === 5 && lv.warehouse === 5 && !lv.goose && !lv.forge && !lv.square &&
         ["wood","iron","stone","mill"].every(k => lv[k] === 10) &&
@@ -3708,7 +3710,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }
         note.append(list);
       }
-      if (attr === "data-outer-toggle") note.style.whiteSpace = "pre-line";
+      if (attr === "data-outer-toggle" ||
+          (attr === "data-opening-toggle" && result.openingComparison?.fixedIncome))
+        note.style.whiteSpace = "pre-line";
       note.append(text);
       info.append(note);
       const button = document.createElement("button");
@@ -3945,7 +3949,27 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       }
       const harvest = common?.fixedHarvest;
       const harvestName = { "0": "双木", "1": "双铁", "2": "双石", WS: "木石", IS: "铁石" }[harvest];
-      const message = common?.surplus
+      const fixed = common?.fixedIncome;
+      const armyText = plan => plan.choice.military.map((count, i) =>
+        count ? "木铁石"[i] + count : "").filter(Boolean).join("、");
+      let fixedNote;
+      if (fixed) {
+        const earlier = (r.chapter12At - otherPlan.chapter12At) / 60000;
+        const sameArmy = armyText(r) === armyText(otherPlan);
+        if (r.chapter11At === otherPlan.chapter11At)
+          heading = earlier
+            ? "第12章　" + changeTime(r.chapter12At, otherPlan.chapter12At)
+            : "第12章均在 " + dateLabel(r.chapter12At) + " 通过";
+        const delay = earlier
+          ? (earlier > 0 ? "早 " : "晚 ") + Math.abs(earlier) + " 分钟，" : "";
+        fixedNote = delay + "军屯" + (sameArmy ? "仍为" + armyText(r) :
+          "由" + armyText(r) + "改为" + armyText(otherPlan)) +
+          "\n三条路线同步切换，07:00 补给不变。\n" +
+          "按" + dateLabel(common.at) + " 结算，" + balance + "。";
+      }
+      const message = fixed
+        ? fixedNote
+        : common?.surplus
         ? "切换后普通屯田保留 " + (otherPlan.economy.unused.屯田 ?? 0) + " 次。" +
           timing + "计入未用屯田后" + balance + "。"
         : common?.raid
@@ -3980,7 +4004,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       routeSwitch(
         "data-opening-toggle",
         "useFreeOpening",
-        common?.surplus ? (freeOpening ? "返回按需屯田" : "对比自由安排")
+        fixed ? (freeOpening ? "返回固定补给推荐" : "对比自由安排")
+          : common?.surplus ? (freeOpening ? "返回按需屯田" : "对比自由安排")
           : common?.raid ? (freeOpening ? "返回讨贼方案" : "对比自由安排")
           : harvestName ? (freeOpening ? "返回参考顺序" :
           common.earlyQuarry ? "对比早升石工所" : "对比自由安排")
