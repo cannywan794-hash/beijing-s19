@@ -553,6 +553,22 @@ body:before,
 .north-phase {
   margin: 10px 0;
 }
+.north-expedition {
+  margin-top: 12px;
+}
+.north-expedition .field[hidden] {
+  display: none !important;
+}
+.north-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+#workspaceShell .north-boxes button {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
 .north-phase [role="group"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -2233,9 +2233,12 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     ls.push(...afterFinish(r));
     const remaining = r.economy.expeditionRemaining;
     const pastExpedition = r.start >= reference + 310 * 60000;
+    const forecast = Number(input.expeditionBoxes ?? 400);
     const reminder = pastExpedition
       ? "已到第三天 12:10，请把实际收到的远征奖励计入库存或剩余箱数。本次不会再发放预计蓝箱。"
-      : "第三天 12:10 预计领取远征/封狼居胥奖励，按 400 个蓝箱（200 万资源）估算。领取后请按实际库存和剩余箱数重算。";
+      : forecast === 0
+        ? "本次不计预计远征奖励。实际领取后请按库存和剩余箱数重算。"
+        : "第三天 12:10 预计领取远征/封狼居胥奖励，按 " + forecast + " 个蓝箱（" + forecast / 2 + " 万资源）估算。领取后请按实际库存和剩余箱数重算。";
     const advice = key === "investment" && result.advice;
     const manualTip = result.manualComparison && advice?.kind !== "rescue"
       ? ui.manual("chapter13", result.manualComparison, key, input) : "";

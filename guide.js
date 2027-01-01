@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-6e85d9425c30";
+  const version = "S19-af3d77c06235";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1212,6 +1212,9 @@ window.northSimBackup = ({
       '复查</button></div><p role="status"></p>';
     start.closest(".time-line").after(phase);
     nodes.push(phase);
+    // Keep this a regular session field even while the guided view is closed.
+    const forecast = second && mount.querySelector(".north-expedition");
+    if (forecast) byId("c13StoneLv").closest(".mgrid").after(forecast);
     const [plan, review] = phase.querySelectorAll("button");
     const note = phase.querySelector("p");
     let capital;
@@ -3281,6 +3284,37 @@ window.northGains = (season, attachClocks) => {
     <div data-cities></div><button class="secondary" type="button" data-add-city></button>`;
   const field = root.querySelector("input");
   const cities = root.querySelector("[data-cities]");
+  const forecast = document.createElement("div");
+  forecast.className = "north-expedition";
+  forecast.innerHTML = `<div class="field">
+    <label for="c13Expedition">预计远征蓝箱（个）</label>
+    <div class="north-boxes">
+      <input id="c13Expedition" type="number" inputmode="numeric" step="1" min="0" max="10000" value="400" aria-describedby="c13BoxHint">
+      <button type="button" class="secondary" value="0">不计入</button>
+      <button type="button" class="secondary" value="400">默认 400</button>
+    </div></div><p class="north-gain-note" role="status" id="c13BoxHint"></p>`;
+  root.prepend(forecast);
+  const boxes = forecast.querySelector("input");
+  const boxHint = forecast.querySelector("p");
+  function showBoxes() {
+    const n = boxes.valueAsNumber;
+    const past = startAt >= resetAt + 310 * 60000;
+    forecast.firstElementChild.hidden = past;
+    const message = past ? "已到第三天 12:10，远征只计已填库存和剩余箱数。"
+      : !boxes.value || !boxes.validity.valid ? "请填 0 到 10000 的整数。"
+      : n === 0 ? "三条路线均不计远征，仍会规划第二石工所到 10 级。"
+      : "第三天 12:10 预计到账 " + n / 2 + " 万资源。请勿重复填入库存。";
+    if (boxHint.textContent !== message) boxHint.textContent = message;
+  }
+  boxes.addEventListener("input", showBoxes);
+  boxes.addEventListener("change", showBoxes);
+  for (const button of forecast.querySelectorAll("button")) {
+    button.onclick = () => {
+      boxes.value = button.value;
+      for (const type of ["input", "change"])
+        boxes.dispatchEvent(new Event(type, { bubbles: true }));
+    };
+  }
   const add = root.querySelector("[data-add-city]");
   const note = season.querySelector("#seasonalResourcesNote");
   const clock = window.northReceipts(season, 2, attachClocks);
@@ -3435,6 +3469,7 @@ window.northGains = (season, attachClocks) => {
   field.sync = (start, day3) => {
     startAt = start;
     resetAt = day3;
+    showBoxes();
     review = start >= day3;
     if (note)
       note.textContent =
@@ -3445,6 +3480,11 @@ window.northGains = (season, attachClocks) => {
     save();
     const { sieges } = JSON.parse(field.value);
     const output = clock.read(input);
+    if (input.start < input.day3 + 310 * 60000) {
+      if (!boxes.value || !boxes.validity.valid)
+        throw Error("预计远征蓝箱请填 0 到 10000 的整数。");
+      if (boxes.valueAsNumber !== 400) output.expeditionBoxes = boxes.valueAsNumber;
+    }
     const active = [];
     for (const item of sieges) {
       if (!item.enabled) continue;
