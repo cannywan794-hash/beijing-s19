@@ -880,7 +880,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -973,6 +973,12 @@ function preferredHarvest(result, id) {
   const paired = result.openingComparison?.paired?.[id];
   return paired && result.usePairedHarvest?.[id] ? paired : result.routes[id];
 }
+function revisedMorning(result) {
+  // Older saves contain only the replay steps, without task or supply totals.
+  const route = result.day === 3 && result.partial && result.outlook?.revised;
+  return route?.ledgerVerified && route.levels && route.marks && route.economy?.unused &&
+    route.end === result.outlook.after?.start ? route : null;
+}
 function routeSelection(result, priority) {
   const { day } = result;
   const earlyPair = day === 3 && result.fasterAlignment;
@@ -1002,8 +1008,10 @@ function routeSelection(result, priority) {
   const manual = freeTable ? freeTable.manual : result.manualComparison;
   const jointHarvest = freeTable ? freeTable.jointHarvest : result.jointHarvest;
   const armyOption = day === 3 && result.rankingAlternative;
+  const projected = result.useRevisedMorning && revisedMorning(result);
   const routes = {
     ...result.routes,
+    ...(projected ? { fastest: projected } : {}),
     ...(freeOpening ? opening : {}),
     ...(useAlternate ? { fastest: alternate } : {}),
     ...(useInvestment ? improved : {}),
@@ -2410,22 +2418,16 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         )
         .join("；");
     }
-    let comparison = ui.summary(table, {
-      selected: key,
-      formatTime: ui.date,
-      investmentNotice: reviewing
-        ? "已进入第四天，本次不再安排第三天提前投资。"
-        : "",
-      ...(result.partial
-        ? {
-            availableRoutes: {
-              investment: false,
-              ordinary: true,
-              noNight: false,
-            },
-          }
-        : {}),
-    });
+    let comparison = result.partial
+      ? ui.controls(key, k => k === "ordinary") +
+        '<p class="hint">午前规划截至 11:59，暂不比较路线收益。</p>'
+      : ui.summary(table, {
+          selected: key,
+          formatTime: ui.date,
+          investmentNotice: reviewing
+            ? "已进入第四天，本次不再安排第三天提前投资。"
+            : "",
+        });
     // The shared renderer expects the investment tab. After reset the
     // engine compares the fastest route instead. Ignore older saved tips
     // that don't identify that route.
@@ -2612,7 +2614,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const plan = result.outlook;
     if (!plan) return "";
     const targets = [plan.chapter14At, plan.chapter15At, plan.techAt].flatMap((t, i) =>
-      t >= limit && marks[i][1] === null ? [marks[i][0] + " " + dateLabel(t)] : []);
+      t >= limit && marks[i][1] !== undefined ? [marks[i][0] + " " + dateLabel(t)] : []);
     const { after, revised } = plan;
     if (!after?.ledgerVerified) {
       // Older sessions only saved estimated times.
@@ -2622,14 +2624,14 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     const { initial, asOf, stock } = after.economy;
     const land = after.timeline.filter(e => e.outer).at(-1);
     if (land) targets.push("新增外城地全部生效 " + dateLabel(land.t));
-    const compare = revised ?
+    const compare = revised && morning !== revised ?
       '<p class="north-revised">按预计的八、九级地数量从头重算。以下从重算后的库存接续。</p>' +
       '<p>原库存　' + vec(morning.economy.stock) + ' 万<br>重算后　' + vec(initial.stock) +
       ' 万</p><details class="north-replay"><summary>查看重算的午前步骤</summary>' +
       ledgerSteps(revised) + '</details>' :
       '<p>起始库存　' + vec(initial.stock) + ' 万</p>';
     return '<details class="goal-block north-outlook"><summary>午后估算 · ' +
-      dateLabel(asOf) + ' 全部达标</summary>' +
+      dateLabel(asOf) + ' 达标</summary>' +
       (targets.length ? '<p class="north-targets">' + targets.join("<br>") + '</p>' : "") +
       '<p class="hint">午后收支不计入午前账本。未填写的后续每日补给不自动计入。</p>' +
       '<h4>' + time(after.start) + ' · 木 / 铁 / 石</h4>' + compare +
@@ -3706,6 +3708,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         }
         note.append(list);
       }
+      if (attr === "data-outer-toggle") note.style.whiteSpace = "pre-line";
       note.append(text);
       info.append(note);
       const button = document.createElement("button");
@@ -3741,6 +3744,24 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       ui.date(from).split(" ")[0] === ui.date(to).split(" ")[0]
         ? clock(from) + " → " + clock(to)
         : dateLabel(from) + " → " + dateLabel(to);
+    const projected = revisedMorning(result);
+    if (projected && id === "fastest") {
+      const selected = base === projected;
+      const original = result.routes.fastest;
+      const { chapter14At, chapter15At, techAt } = result.outlook;
+      const delays = [
+        ["第14章", original.chapter14At, chapter14At],
+        ["第15章", original.chapter15At, chapter15At],
+        ["资源地5级", original.timeline.find(e => e.key === "tech" && e.level === 5)?.t, techAt],
+      ].filter(([, from, to]) => from && from < limit && to >= limit);
+      const heading = selected ? "午前按预计地况计算" : "午前新增地暂按全九级估算";
+      const note = delays.map(([name, from, to]) =>
+        name + "预计延至午后\n" + changeTime(from, to)).join("\n") ||
+        (selected ? "本页库存、用箱和升级步骤已与午后估算衔接。" :
+          "按预计的八、九级地重算后，午前收支会变化。午后估算使用重算后的库存。");
+      routeSwitch("data-outer-toggle", "useRevisedMorning",
+        selected ? "查看全九级估算" : "按预计地况查看", note, heading);
+    }
     if (opening?.[id] && input.reviewLandCount === 4) {
       const other = freeOpening ? result.routes[id] : opening[id];
       const delta = result.openingComparison?.delta?.[id];
@@ -4191,7 +4212,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
               ? "各路线按 " +
                 ui.date(comparisonAt) +
                 " 的库存和剩余补给比较，未计入远征蓝箱。"
-              : esc(result.note)) +
+              : base === projected ? "仅列出按预计地况在第四天中午前能完成的操作。"
+                : esc(result.note)) +
             (day === 3 && id === "rest" && r.earlierAlignment
               ? " 两天军屯均选石料，全部达标提前 " +
                 r.earlierAlignment +
