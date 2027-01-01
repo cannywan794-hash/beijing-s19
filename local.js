@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 4 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 5 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -3885,6 +3885,25 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         if (rect?.height && (rect.top < 72 || rect.bottom > window.innerHeight))
           card.scrollIntoView({ block: "center", behavior: "instant" });
       };
+      return block;
+    }
+    // The route comparison includes later production. Only resources
+    // on hand at the last action can be carried into chapter 13.
+    function carryStock(plan) {
+      const box = document.createElement("div");
+      box.className = "north-order-stock";
+      const time = document.createElement("b");
+      time.textContent = clock(plan.end) + " 外城完成 · 可带入第13章";
+      const amounts = document.createElement("div");
+      for (const [i, label] of ["木", "铁", "石"].entries()) {
+        const cell = document.createElement("span");
+        const num = document.createElement("b");
+        num.textContent = Math.round(plan.economy.stock[i]).toLocaleString("zh-CN");
+        cell.append(label, num);
+        amounts.append(cell);
+      }
+      box.append(time, amounts);
+      return box;
     }
     const clock = (t) => ui.date(t).split(" ")[1];
     const changeTime = (from, to) =>
@@ -4196,13 +4215,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const gain = Math.round(other.comparisonExact - r.comparisonExact);
         const change = gain ? (gain > 0 ? "多 " : "少 ") +
           Math.abs(gain).toLocaleString("zh-CN") + " 资源" : "不变";
-        routeSwitch("data-mill-first-toggle", "useMillFirst",
+        const orderCard = routeSwitch("data-mill-first-toggle", "useMillFirst",
           mill ? "返回方圆阵优先" : "改为先升磨坊",
-          "军屯和选地不变。按 " + clock(comparisonAt) + " 结算，切换后结余" + change +
-          "。带入第13章时取外城完成时的库存。",
+          "军屯和选地不变。按 " + clock(comparisonAt) + " 结算，切换后结余" + change + "。",
           (mill ? "先学方圆阵，过章晚 " : "先升磨坊，过章早 ") + minutes + " 分钟",
           [["方圆阵", formation(r), formation(other)], ["第12章", r.chapter12At, other.chapter12At],
             ["外城完成", r.end, other.end]]);
+        orderCard.querySelector("small").after(carryStock(r));
       }
       if (!freeOpening && common?.reserve) {
         const block = document.createElement("div");
@@ -4218,13 +4237,17 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           return element;
         };
         block.append(title, row(document.createElement("div"),
-          ["军屯 · 首块地", "过章", clock(common.at) + " 结余"]));
+          ["军屯 · 首批地", "过章", clock(common.at) + " 结余"]));
         for (const item of common.reserve) {
           const plan = item.plan || result.routes[id];
-          const army = ["木", "铁", "石"].filter((_, i) => plan.choice.military[i]).join("");
-          const land = plan.timeline.find(e => e.kind === "landStart")?.title.match(/外城([木铁石])/)?.[1];
+          const army = ["木", "铁", "石"].map((label, i) =>
+            plan.choice.military[i] === 2 ? "双" + label : plan.choice.military[i] ? label : "").join("");
+          const plots = plan.timeline.filter(e => e.kind === "landStart");
+          const land = plots[0]?.title.match(/外城([木铁石])/)?.[1];
+          const change = plots.findIndex(e => e.title !== plots[0].title);
+          const count = change < 0 ? plots.length : change;
           const button = row(document.createElement("button"), [
-            army + (land ? " · " + land + "地" : ""), clock(plan.chapter12At),
+            army + (land ? " · " + land + "×" + count : ""), clock(plan.chapter12At),
             Math.round(item.value).toLocaleString("zh-CN")
           ]);
           button.type = "button";
@@ -4244,8 +4267,8 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           block.append(button);
         }
         const note = document.createElement("small");
-        note.textContent = "点选后同步切换三条路线。带入第13章时，取各方案外城完成时的库存。";
-        block.append(note);
+        note.textContent = "点选一行，同步切换三条路线。";
+        block.append(note, carryStock(r));
         hero?.querySelector(".time-cards")?.after(block);
       }
     }

@@ -2448,7 +2448,30 @@ dialog.north-route-picker {
   font-size: 13px;
   line-height: 1.55;
 }
-.north-reserves > div,
+.north-order-stock {
+  margin-top: 10px;
+  padding: 9px 8px;
+  color: var(--ink-2);
+  background: var(--sunken);
+  border-radius: 7px;
+  font-size: 12px;
+  text-align: left;
+  line-height: 1.55;
+}
+.north-order-stock > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.north-order-stock span { white-space: nowrap; }
+.north-order-stock span b {
+  margin-left: 3px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.north-reserves > div:not(.north-order-stock),
 .north-reserves > button {
   display: grid;
   grid-template-columns: 1.28fr .72fr 1fr;
@@ -2477,8 +2500,8 @@ dialog.north-route-picker {
   border-color: currentColor;
   font-weight: 700;
 }
-.north-reserves span:first-child { text-align: left; }
-.north-reserves span:last-child { text-align: right; }
+.north-reserves > :not(.north-order-stock) > span:first-child { text-align: left; }
+.north-reserves > :not(.north-order-stock) > span:last-child { text-align: right; }
 .result-hero .north-arrivals {
   margin: 12px 0 0;
   padding: 0 12px;
