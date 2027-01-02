@@ -395,6 +395,20 @@
 .north-credit strong {
   color: var(--cinnabar);
 }
+.north-exchange {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+.north-exchange span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 .north-credit-day {
   border-top: 1px solid var(--line, #d6c6a8);
   padding: 10px 0 5px;

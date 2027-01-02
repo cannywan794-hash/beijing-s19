@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 8 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 9 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -1170,9 +1170,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
   }
   function creditSchedule(timeline, passed) {
     const visits = [];
-    let payment;
+    // Read ungrouped events in execution order. Show one closing balance
+    // per minute, even when several upgrades spend credit at the same time.
+    const exchanges = new Map();
+    let balance = 0, payment;
     let total = 0;
     for (const e of timeline) {
+      balance += (e.flexibleGrant || 0) - (e.expired || 0);
       if (e.kind !== "allocation" || payment?.t !== e.t) {
         if (payment && e.t === payment.t && e.kind === "cost")
           payment.task = e.title;
@@ -1186,7 +1190,9 @@ window.localRender = (root, result, input, selected, troopChecks) => {
       for (const [i, n] of e.amount.entries()) {
         payment.amount[i] += n;
         total += n;
+        balance -= n;
       }
+      if (day === 1) exchanges.set(e.t, { total, balance });
     }
     if (!visits.length) return;
     const box = document.createElement("details");
@@ -1196,6 +1202,7 @@ window.localRender = (root, result, input, selected, troopChecks) => {
     box.append(summary);
     const split = day <= 3 && visits[0].t < reference && visits.at(-1).t >= reference;
     let group, lastTime;
+    let previousTotal = 0;
     for (const { t, amount, task } of visits) {
       if (
         split &&
@@ -1220,7 +1227,16 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const stamp = document.createElement("strong");
         stamp.textContent = time(t);
         group = document.createElement("ul");
-        box.append(stamp, group);
+        const end = exchanges.get(t);
+        if (end && end.balance >= 0) {
+          const heading = document.createElement("div");
+          heading.className = "north-exchange";
+          const note = document.createElement("span");
+          note.textContent = "兑 " + fmt(end.total - previousTotal) + " 万 · 余 " + fmt(end.balance) + " 万";
+          previousTotal = end.total;
+          heading.append(stamp, note);
+          box.append(heading, group);
+        } else box.append(stamp, group);
       }
       const row = document.createElement("li");
       const action = document.createElement("span");
