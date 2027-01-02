@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 6 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 7 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -898,7 +898,7 @@ function keepComparison(root, result, input, other) {
 }
 const extendedDaily = new WeakSet();
 const routeControls =
-  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-mill-first-toggle], [data-reserve-order], [data-outer-toggle], [data-earlier-rest], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
+  "[data-try-farm], [data-carry], [data-extend-daily], [data-economic-route], [data-search-switch], [data-preview-plan], [data-advice-check], [data-rank-army], [data-investment-toggle], [data-local-alt], [data-alignment-toggle], [data-opening-toggle], [data-mill-first-toggle], [data-reserve-order], [data-outer-toggle], [data-earlier-rest], [data-credit-trade], [data-edit-orders], .north-opening-trial select, [data-apply-opening], [data-trial-preset], .north-mill button, .north-mill input";
 function refineRoute(root, panel, key, more, priority, result, input) {
   const submit = document.querySelector("#calculate,#c13Calculate");
   const cancel = document.querySelector("#cancel,#c13Cancel,#cancelPlan");
@@ -4208,6 +4208,42 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         message,
         heading,
       );
+      function suggestRoute(target, attr, title, note, action) {
+        const box = document.createElement("div");
+        box.className = "offline-refine north-route-switch";
+        box.innerHTML = '<div><strong></strong><small></small></div>' +
+          '<button type="button" class="secondary"></button>';
+        box.querySelector("strong").textContent = title;
+        box.querySelector("small").textContent = note;
+        box.querySelector("small").style.whiteSpace = "pre-line";
+        const button = box.querySelector("button");
+        button.textContent = action;
+        button.setAttribute(attr, "");
+        button.onclick = event => {
+          event.stopPropagation();
+          if (root.dataset.state === "stale") return;
+          const tab = '[data-economic-route="' + target + '"]';
+          panel.querySelector(tab).click();
+          const back = panel.querySelector("[" + attr + "]");
+          (back || panel.querySelector(tab)).focus();
+        };
+        hero.querySelector(".time-cards").after(box);
+      }
+      if (!freeOpening && common?.delayedCredit && (id === "yield" || id === "fastest")) {
+        const minutes = (routes.yield.chapter12At - routes.fastest.chapter12At) / 60000;
+        const gain = routes.yield.comparisonValue - routes.fastest.comparisonValue;
+        if (minutes > 0 && gain > 0) {
+          const faster = id === "yield";
+          const target = faster ? routes.fastest : routes.yield;
+          const pair = target.choice.military.indexOf(2);
+          const army = pair < 0 ? armyText(target) : "双" + "木铁石"[pair];
+          suggestRoute(faster ? "ordinary" : "investment", "data-credit-trade",
+            "第 12 章可" + (faster ? "提前 " : "推迟 ") + minutes + " 分钟通过",
+            army + "军屯，" + clock(target.chapter12At) + " 过章。\n到 " + clock(comparisonAt) +
+              " 结余" + (faster ? "少 " : "多 ") + gain.toLocaleString("zh-CN") + " 资源。",
+            faster ? "查看最速过章" : "查看最高收益");
+        }
+      }
       if (id === "rest" && !freeOpening && common?.millFirst) {
         const other = mill ? result.routes.rest : common.millFirst;
         const formation = plan => plan.timeline.find(e => e.kind === "cost" && e.key === "square").t;
@@ -4231,21 +4267,10 @@ window.localRender = (root, result, input, selected, troopChecks) => {
         const morning = barracks && routes.rest.timeline.find(e => e.kind === "cost" &&
           e.key === "barracks" && e.level === barracks.level && e.t === input.morning);
         if (morning) {
-          const box = document.createElement("div");
-          box.className = "offline-refine north-route-switch";
-          box.innerHTML = '<div><strong></strong><small></small></div>' +
-            '<button type="button" class="secondary" data-earlier-rest>查看拒绝熬夜</button>';
-          box.querySelector("strong").textContent = clock(barracks.t) + " 的军营升级可等到 " + clock(morning.t);
-          box.querySelector("small").textContent = "第 12 章仍在 " + clock(r.chapter12At) +
-            " 通过，外城完成时间和木铁石结余相同。";
-          box.querySelector("button").onclick = event => {
-            event.stopPropagation();
-            if (root.dataset.state === "stale") return;
-            const tab = '[data-economic-route="noNight"]';
-            panel.querySelector(tab).click();
-            panel.querySelector(tab).focus();
-          };
-          hero.querySelector(".time-cards").after(box);
+          suggestRoute("noNight", "data-earlier-rest",
+            clock(barracks.t) + " 的军营升级可等到 " + clock(morning.t),
+            "第 12 章仍在 " + clock(r.chapter12At) + " 通过，外城完成时间和木铁石结余相同。",
+            "查看拒绝熬夜");
         }
       }
       if (!freeOpening && common?.reserve) {
