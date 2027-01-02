@@ -1,7 +1,7 @@
 // Static site. Only an explicit copy, share or GitHub navigation can move
 // feedback out of this document. Never put a draft in a session or a URL.
 (() => {
-  const version = "S19-e5aa061abed3";
+  const version = "S19-c53c6ff119a8";
   const tools = {
     "opening-simulator": "落地推演",
     chapter1112: "第 11—12 章",
@@ -1592,8 +1592,18 @@ window.northSimBackup = ({
     if (forecast) byId("c13StoneLv").closest(".mgrid").after(forecast);
     const [plan, review] = phase.querySelectorAll("button");
     const note = phase.querySelector("p");
-    let capital;
+    let capital, capitalTime;
     if (!second) {
+      // A clock typed during download can be later than the default
+      // capture or move. Offer one correction at a time, in that order.
+      capitalTime = document.createElement("div");
+      capitalTime.className = "north-clock-tip";
+      capitalTime.innerHTML = '<span></span><button type="button" data-capital-time></button>';
+      capitalTime.querySelector("button").onclick = event => {
+        const id = event.currentTarget.dataset.capitalTime;
+        if (!capitalTime.hidden && tips[id]) applyTime(id);
+      };
+      phase.append(capitalTime);
       capital = document.createElement("p");
       capital.className = "north-capital-note";
       capital.setAttribute("role", "status");
@@ -1609,16 +1619,17 @@ window.northSimBackup = ({
       byId(id).closest(".field").append(tip);
       tips[id] = tip;
       nodes.push(tip);
-      tip.querySelector("button").onclick = () => {
-        const field = byId(id);
-        const issue = warnings.get(field);
-        if (!issue) return;
-        const [d, time] = stamp(issue.suggested).split("T");
-        date(field).value = d;
-        field.value = time;
-        notify(field);
-        field.focus({ preventScroll: true });
-      };
+      tip.querySelector("button").onclick = () => applyTime(id, true);
+    }
+    function applyTime(id, focusField = false) {
+      const field = byId(id);
+      const issue = warnings.get(field);
+      if (!issue) return;
+      const [d, time] = stamp(issue.suggested).split("T");
+      date(field).value = d;
+      field.value = time;
+      notify(field);
+      if (focusField) field.focus({ preventScroll: true });
     }
     const dayMinutes = 24 * 60, resetMinute = 7 * 60;
     const resetAt = current =>
@@ -1656,6 +1667,8 @@ window.northSimBackup = ({
         "请核对第四天日期，只能在第四天 12:00 前规划。";
       if (!valid || !Number.isFinite(morning) || since >= limit || (!second && since < -dayMinutes))
         warnings.set(valid ? reset : start, { message: text });
+      if (!second && valid && !regular && !checking && review.disabled)
+        text += "如果今天是第三天，请点「第三天规划」。";
       if (note.textContent !== text) note.textContent = text;
       function check(id, enabled, min, max, suggested, message) {
         const field = byId(id), t = read(field);
@@ -1693,6 +1706,17 @@ window.northSimBackup = ({
         check("store4Time", store && byId("store4").value === "custom" && (regular || checking),
           Math.max(current, morning), morning + limit, Math.max(current, morning + 60),
           "请填第四天 07:00 至午前的时间，不能早于当前时间。");
+        const id = (regular || checking) &&
+          ["captureTime","migrateTime"].find(key => warnings.has(byId(key)));
+        capitalTime.hidden = !id;
+        if (id) {
+          const issue = warnings.get(byId(id));
+          const button = capitalTime.querySelector("button");
+          button.dataset.capitalTime = id;
+          capitalTime.querySelector("span").textContent = issue.message;
+          button.textContent = (id === "captureTime" ? "预计攻占" : "预计迁城") +
+            "改为 " + short(issue.suggested);
+        }
       }
     }
     const watched = new Set([start.id, reset.id, ...fields, "c13Career", "c13Grain2",
@@ -2438,6 +2462,86 @@ window.northSimBackup = ({
     button.onclick = () => open();
     return open;
   }
+  // This function is also inlined after the small slow-network draft.
+  // Both grids use interleaved stock / hourly output, ordered wood, iron, stone.
+  function resourceFill(grid, firstDay) {
+    if (!grid || grid.nextElementSibling?.classList.contains("north-fill")) return;
+    const inputs = Array.from(grid.querySelectorAll("input"));
+    if (inputs.length !== 6) return;
+    const bar = document.createElement("div");
+    bar.className = "north-fill";
+    grid.after(bar);
+    const cleanups = [];
+    const update = ["库存", "时产"].map((kind, column) => {
+      const fields = inputs.filter((_, i) => i % 2 === column);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.fill = column ? "production" : "stock";
+      bar.append(button);
+      let undo, displayed;
+      function offer() {
+        const active = fields.filter(el => !el.disabled && !el.readOnly);
+        if (active.some(el => el.validity.badInput)) return;
+        const filled = active.filter(el => el.value !== "");
+        const blanks = active.filter(el => el.value === "");
+        if (!blanks.length || !filled.length) return;
+        const value = filled[0].value.trim();
+        const min = column && !firstDay ? 0.01 : 0;
+        if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value) || !Number.isFinite(+value) || +value < min ||
+            filled.some(el => +el.value !== +value || !el.value.trim())) return;
+        return { blanks, value: value.replace(/\.$/, "") };
+      }
+      function render() {
+        const action = undo || offer();
+        displayed = action?.value;
+        button.hidden = !action;
+        if (action) {
+          button.textContent = undo ? "撤销补齐" + kind :
+            "补齐" + kind + " · " + action.value + " 万";
+          button.classList.toggle("undo", !!undo);
+        }
+        bar.hidden = !bar.querySelector("button:not([hidden])");
+      }
+      // An edit after filling always wins, even when the field is
+      // changed back to its previous value by a saved session.
+      function edited() {
+        undo = null;
+        render();
+      }
+      for (const field of fields) {
+        field.addEventListener("input", edited);
+        field.addEventListener("change", edited);
+        cleanups.push(() => {
+          field.removeEventListener("input", edited);
+          field.removeEventListener("change", edited);
+        });
+      }
+      button.onclick = () => {
+        const reverse = !!undo;
+        const action = undo || offer();
+        if (!action || action.value !== displayed)
+          return edited();
+        const changed = [];
+        for (const field of action.blanks) {
+          if (field.disabled || field.readOnly || field.validity.badInput ||
+              field.value !== (reverse ? action.value : "")) continue;
+          field.value = reverse ? "" : action.value;
+          changed.push(field);
+          for (const type of ["input", "change"])
+            field.dispatchEvent(new Event(type, { bubbles: true }));
+        }
+        undo = !reverse && changed.length ? {value: action.value, blanks: changed} : null;
+        render();
+      };
+      return render;
+    });
+    update.forEach(render => render());
+    return () => {
+      cleanups.forEach(fn => fn());
+      bar.remove();
+    };
+  }
+
   let dispose = () => {};
   let first = true;
   window.northGuide = (id, session, save, transfer) => {
@@ -2484,6 +2588,10 @@ window.northSimBackup = ({
       signal.addEventListener("abort", () =>
         target.removeEventListener?.(event, handler),
       );
+    }
+    if (id.startsWith("chapter")) {
+      const clearFill = resourceFill(mount.querySelector(".res-mini"), id === "chapter1112");
+      if (clearFill) signal.addEventListener("abort", clearFill);
     }
     const nodes = [];
     const make = (tag, name, html, after = false) => {

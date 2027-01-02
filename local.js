@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 7 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 8 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;

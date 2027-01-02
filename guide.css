@@ -1,3 +1,33 @@
+/* Resource shortcuts are shared with the early mobile form. */
+.north-fill:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  margin: 9px 0 0;
+}
+#stockDraft .north-fill button,
+#workspaceShell .north-fill button {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  min-height: 44px;
+  height: auto;
+  margin: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--hair-strong, #c4b9a8);
+  border-radius: 7px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  color: var(--verd, #27574e);
+  background: var(--surface-2, #f4f3e9);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#stockDraft .north-fill button.undo,
+#workspaceShell .north-fill button.undo {
+  color: var(--muted, #515953);
+  background: transparent;
+}
+.north-fill[hidden], .north-fill button[hidden] { display: none !important; }
+/* End resource shortcuts */
 .north-advanced-rank {
   padding: 0 14px 12px;
   color: var(--verd);
