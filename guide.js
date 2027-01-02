@@ -542,6 +542,281 @@ window.northSimBackup = ({
 
 ;
 "use strict";
+// Transfer only the current chapter's inputs. Session identifiers, previous
+// plans, other pages, and computed HTML never cross this boundary.
+(() => {
+  const names = {
+    chapter1112: "第 11—12 章", chapter13: "第 13 章",
+    chapter1415: "第 14—15 章", chapter1617: "第 16—17 章",
+  };
+  const format = "2A北境-S19-章节参数-v1";
+  const maxLength = 65536;
+  const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+  function check(ok) {
+    if (!ok) throw Error("备份不完整或格式不支持，请复制整段章节参数。");
+  }
+  function exact(source, template) {
+    check(object(source) && Object.keys(source).length === Object.keys(template).length &&
+      Object.keys(template).every(k => Object.hasOwn(source, k)));
+  }
+  function levels(data, paired = false) {
+    check(object(data));
+    for (const [key, val] of Object.entries(data)) {
+      check(/^[a-zA-Z0-9]{1,25}$/.test(key) && !Object.hasOwn(Object.prototype, key));
+      const entries = paired ? val : [val];
+      check(Array.isArray(entries) && entries.length >= 1 && entries.length <= 2);
+      check(entries.every(x => typeof x === "string" && /^\d{0,3}$/.test(x)));
+    }
+    return data;
+  }
+  function fieldValue(key, v) {
+    if (typeof v === "boolean") return v;
+    check(typeof v === "string");
+    if (!v) return "";
+    if (key === "__beforeLevels") return JSON.stringify(levels(JSON.parse(v), true));
+    if (/TimeRows$/.test(key)) {
+      const rows = JSON.parse(v);
+      check(Array.isArray(rows) && rows.length <= 128);
+      for (const row of rows)
+        check(Array.isArray(row) && row.length === 5 &&
+          row.every(x => typeof x === "string" && /^[0-9.:eE+-]{0,32}$/.test(x)));
+      return JSON.stringify(rows);
+    }
+    if (key === "c13Gains") {
+      const data = JSON.parse(v);
+      check(object(data));
+      if (!Object.keys(data).length) return "{}";
+      const { sieges } = data;
+      check(Array.isArray(sieges) && sieges.length <= 128);
+      return JSON.stringify({ sieges: sieges.map(({ enabled, day, time, levels }) => {
+        check(typeof enabled === "boolean" && ["2", "3"].includes(day) &&
+          typeof time === "string" && /^[0-9:]{0,5}$/.test(time) &&
+          Array.isArray(levels) && levels.length && levels.length <= 128 &&
+          levels.every(n => [4,6,8,10].includes(n)));
+        return { enabled, day, time, levels };
+      }) });
+    }
+    check(/^[a-zA-Z0-9 _.,:+-]{0,128}$/.test(v));
+    return v;
+  }
+
+  // The middle chapters store a value and UI flags per field. Pack only
+  // non-default flags, so a text backup stays short enough for mobile paste.
+  function pack(id, snapshot) {
+    const fields = {}, flags = {};
+    for (const [key, raw] of Object.entries(snapshot.fields)) {
+      const field = object(raw) ? raw : { value:raw };
+      fields[key] = fieldValue(key, field.value);
+      const attrs = {};
+      if (field.checked) attrs.checked = true;
+      if (field.manual) attrs.manual = true;
+      for (const name of ["otherFarm", "beforeClaimLevel"])
+        if (field[name] !== undefined) attrs[name] = field[name];
+      if (Object.keys(attrs).length) flags[key] = attrs;
+    }
+    const doc = { format, chapter:id, fields, flags };
+    if (id === "chapter1112") {
+      doc.beforeLevels = levels(snapshot.beforeLevels ?? {});
+      doc.morningDateEdited = !!snapshot.morningDateEdited;
+    }
+    return JSON.stringify(doc);
+  }
+  function unpack(id, template, text) {
+    check(text && text.length <= maxLength);
+    const doc = JSON.parse(text);
+    check(doc?.format === format && typeof doc.chapter === "string" && Object.hasOwn(names,doc.chapter));
+    if (doc.chapter !== id) throw Error("这份备份属于" + names[doc.chapter] + "，请先切换到该章节再导入。");
+    exact(doc.fields, template.fields);
+    check(object(doc.flags) && Object.keys(doc.flags).every(k => Object.hasOwn(template.fields,k)));
+    const state = { schema:1, fields:{} };
+    for (const key of ["ruleVersion","version","resultRevision"])
+      if (template[key] !== undefined) state[key] = template[key];
+    for (const [key, raw] of Object.entries(template.fields)) {
+      const value = fieldValue(key, doc.fields[key]);
+      const flags = doc.flags[key] ?? {};
+      check(typeof value === typeof (object(raw) ? raw.value : raw) && object(flags));
+      if (!object(raw)) {
+        check(!Object.keys(flags).length);
+        state.fields[key] = value;
+        continue;
+      }
+      const field = { value, checked:false, manual:false };
+      for (const [flag, v] of Object.entries(flags)) {
+        if (flag === "checked" || flag === "manual") check(typeof v === "boolean");
+        else check((flag === "beforeClaimLevel" || (flag === "otherFarm" && key === "farm4")) &&
+          typeof v === "string" && /^\d{0,4}$/.test(v));
+        field[flag] = v;
+      }
+      state.fields[key] = field;
+    }
+    if (id === "chapter1112") {
+      state.beforeLevels = levels(doc.beforeLevels);
+      check(typeof doc.morningDateEdited === "boolean");
+      state.morningDateEdited = doc.morningDateEdited;
+    }
+    return state;
+  }
+
+  window.northChapterBackup = ({ id, transfer, mount, signal, title }) => {
+    if (signal.aborted || !Object.hasOwn(names, id)) return;
+    const dialog = document.createElement("dialog");
+    dialog.id = "northChapterBackup";
+    dialog.setAttribute("aria-labelledby", "backupTitle");
+    dialog.innerHTML = `
+      <header><h2 id="backupTitle">章节备份</h2>
+        <button aria-label="关闭章节备份" data-dismiss>×</button></header>
+      <div class="backup-tabs">
+        <button data-export>复制参数</button><button data-import>导入参数</button>
+      </div>
+      <p data-hint></p>
+      <label><b data-label></b><textarea rows="4" spellcheck="false" autocapitalize="off"
+        autocomplete="off" autocorrect="off" aria-label="章节参数文字"></textarea></label>
+      <div data-summary></div>
+      <small data-note></small>
+      <p data-status role="status" aria-live="polite"></p>
+      <button class="primary" data-action-backup></button>`;
+    document.body.append(dialog);
+    const find = sel => dialog.querySelector(sel);
+    const input = find("textarea"), status = find("[data-status]"), summary = find("[data-summary]");
+    const action = find("[data-action-backup]");
+    const from = find("[data-export]"), to = find("[data-import]");
+    let importing, reviewed, draft = "", revision = 0;
+    const clear = () => {
+      revision++;
+      input.value = draft = "";
+      reviewed = null;
+      dialog.remove();
+      signal.removeEventListener("abort", clear);
+    };
+    signal.addEventListener("abort", clear, { once:true });
+    dialog.addEventListener("close", clear, { once:true });
+    find("[data-dismiss]").onclick = () => dialog.close();
+
+    function show(state) {
+      const fields = state.fields;
+      const value = k => fields[k]?.value ?? fields[k];
+      const clock = id === "chapter1617" ? "第 " + value("sDay") + " 天 " + value("sClock")
+        : value(id === "chapter1112" ? "start" : id === "chapter13" ? "c13StartTime" : "startTime");
+      const prefix = id === "chapter13" ? "c13Stock" : "stock";
+      const stock = [...(id === "chapter1112" ? "012" : "WIS")].map(k => value(prefix+k) || "—");
+      let extra = 0;
+      for (const key of Object.keys(fields))
+        if (/TimeRows$/.test(key) && value(key)) extra += JSON.parse(value(key)).length;
+      const cities = id === "chapter13" ? JSON.parse(value("c13Gains") || "{}").sieges?.length : 0;
+      const rows = [[names[id], clock || "未填时间"], ["木 / 铁 / 石（万）", stock.join(" / ")]];
+      if (extra) rows.push(["追加补给", extra + " 笔"]);
+      if (cities) rows.push(["攻城记录", cities + " 次"]);
+      summary.replaceChildren();
+      for (const [name, data] of rows) {
+        const row = document.createElement("div");
+        const strong = document.createElement("b");
+        strong.textContent = data;
+        row.append(name, strong);
+        summary.append(row);
+      }
+    }
+    function invalidate() {
+      reviewed = null;
+      summary.replaceChildren();
+      status.textContent = "";
+      action.textContent = importing ? "预览导入" : "复制本章参数";
+    }
+    function mode(next) {
+      if (importing === next) return;
+      if (importing) draft = input.value;
+      revision++;
+      importing = next;
+      from.setAttribute("aria-pressed", String(!next));
+      to.setAttribute("aria-pressed", String(next));
+      input.readOnly = !next;
+      input.value = next ? draft : "";
+      input.placeholder = next ? "粘贴完整的章节备份文字" : "";
+      action.disabled = false;
+      find("[data-label]").textContent = title;
+      find("[data-hint]").textContent = next
+        ? "先核对库存和时间，确认后另建会话，保留原会话。"
+        : "在另一浏览器打开同一章节，点「工具箱 → 章节备份 → 导入参数」。";
+      find("[data-note]").textContent = next
+        ? "导入后请核对表单并重新规划。" + (window.northTemporary ? "当前浏览器仅能在本页暂存。" : "")
+        : "仅含当前章节的表单参数。请自行保管，复制不会上传。";
+      invalidate();
+      if (!next) {
+        try {
+          const current = transfer.snapshot();
+          const text = pack(id, current);
+          show(unpack(id, current, text));
+          input.value = text;
+        } catch {
+          status.textContent = "暂时无法生成备份，请检查输入或稍后重试。";
+          action.disabled = true;
+        }
+      }
+      dialog.scrollTop = 0;
+    }
+    from.onclick = () => mode(false);
+    to.onclick = () => mode(true);
+    input.oninput = invalidate;
+    action.onclick = async () => {
+      if (!dialog.open || signal.aborted) return;
+      if (!importing) {
+        const active = revision;
+        try {
+          await navigator.clipboard.writeText(input.value);
+          if (revision === active) status.textContent = "已复制，可在另一浏览器中粘贴。";
+        } catch {
+          if (revision !== active) return;
+          input.focus();
+          input.select();
+          input.setSelectionRange(0, input.value.length);
+          status.textContent = "已选中整段文字，请长按复制。";
+        }
+        return;
+      }
+      if (reviewed !== input.value) {
+        invalidate();
+        try {
+          const state = unpack(id, transfer.snapshot(), input.value);
+          show(state);
+          reviewed = input.value;
+          input.blur();
+          action.textContent = "确认导入新会话";
+          action.scrollIntoView({ block:"nearest" });
+        } catch (error) {
+          status.textContent = error.message?.startsWith("这份备份属于") ? error.message
+            : "请检查章节和版本，粘贴完整的备份文字。";
+        }
+        return;
+      }
+      if (mount.querySelector("#calculate:disabled, #c13Calculate:disabled, [data-refining-route]")) {
+        status.textContent = "规划进行中，请先完成或停止计算。";
+        return;
+      }
+      try {
+        const state = unpack(id, transfer.snapshot(), reviewed);
+        const now = new Date(Date.now() + 8 * 3600000).toISOString().slice(11,16);
+        if (!transfer.create("导入 · " + names[id] + " " + now, state)) {
+          status.textContent = "无法保存，请检查存储空间及其他页面的改动。";
+          return;
+        }
+        if (dialog.isConnected) dialog.close();
+        const note = document.createElement("p");
+        note.className = "north-imported";
+        note.setAttribute("role", "status");
+        note.textContent = "已导入新会话，请核对参数并重新规划。" + (window.northTemporary ? "仅在本页暂存。" : "");
+        const target = document.querySelector("#toolMount .north-banner") || document.querySelector("#toolMount");
+        target.prepend(note);
+        target.scrollIntoView({block:"start"});
+      } catch {
+        status.textContent = "导入失败，请检查备份和会话保存状态。";
+      }
+    };
+    mode(false);
+    dialog.showModal();
+  };
+})();
+
+;
+"use strict";
 (() => {
   const byId = (id) => document.getElementById(id);
   const stages = {
@@ -634,7 +909,12 @@ window.northSimBackup = ({
   feedback.type = "button";
   feedback.dataset.report = "usage";
   feedback.innerHTML = "问题反馈<small>附截图或提建议　›</small>";
-  tools.append(feedback);
+  const backup = document.createElement("button");
+  backup.type = "button";
+  backup.id = "northBackup";
+  backup.hidden = true;
+  backup.innerHTML = "章节备份<small>复制参数或导入新会话　›</small>";
+  tools.append(backup, feedback);
   const offline = document.createElement("p");
   offline.id = "offlineStatus";
   offline.setAttribute("role", "status");
@@ -661,6 +941,7 @@ window.northSimBackup = ({
     toolTitle.textContent = stagesOnly ? "切换阶段" : "开荒工具箱";
     updates?.toggle(stagesOnly);
     feedback.hidden = stagesOnly;
+    backup.hidden = stagesOnly || !backup.onclick;
     offline.hidden = stagesOnly || !offline.textContent;
     for (const link of tools.querySelectorAll("a")) {
       const id = link.dataset.stage;
@@ -2154,7 +2435,7 @@ window.northSimBackup = ({
   }
   let dispose = () => {};
   let first = true;
-  window.northGuide = (id, session, save) => {
+  window.northGuide = (id, session, save, transfer) => {
     window.northGuide.activeSession = session;
     dispose();
     for (const link of tools.querySelectorAll("[data-stage]")) {
@@ -2187,6 +2468,10 @@ window.northSimBackup = ({
     first = false;
     const controller = new AbortController(),
       { signal } = controller;
+    backup.onclick = transfer && window.northChapterBackup ? () => {
+      tools.close();
+      window.northChapterBackup({ id, transfer, mount, signal, title: stages[id][0] });
+    } : null;
     // Old WebViews accept the options object but ignore its signal. Explicitly
     // detach handlers on elements that survive switching between chapters.
     function listen(target, event, handler) {

@@ -641,10 +641,10 @@ try {
 // The first render (including a saved session) normalizes the URL. Later
 // tool changes get their own history entries. Back/forward already have one.
 let lastTool;
-window.localShowTool = (id, session, save) => {
+window.localShowTool = (id, session, save, transfer) => {
   const output = document.querySelector("#toolMount #result, #toolMount #c13Result");
   if (output && id.startsWith("chapter")) mountComparison(output, id, session);
-  window.northGuide?.(id, session, save);
+  window.northGuide?.(id, session, save, transfer);
   const url = new URL(location.href);
   const moved = lastTool && lastTool !== id;
   lastTool = id;
