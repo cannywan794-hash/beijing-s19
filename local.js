@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 9 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 10 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -4275,18 +4275,38 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             ["外城完成", r.end, other.end]]);
         orderCard.querySelector("small").after(carryStock(r));
       }
-      if (!freeOpening && common?.delayedCredit && id !== "rest" &&
-          routes.rest?.chapter12At === r.chapter12At && routes.rest.end === r.end &&
-          r.comparison.stock.every((v,i) => Math.abs(v - routes.rest.comparison.stock[i]) < 1e-5)) {
-        const barracks = r.timeline.find(e => e.kind === "cost" && e.key === "barracks" &&
+      if (!freeOpening && common?.delayedCredit && routes.rest && !mill) {
+        const resting = id === "rest";
+        const night = resting ? routes.yield : r;
+        const target = resting ? routes.yield : routes.rest;
+        const barracks = night.timeline.find(e => e.kind === "cost" && e.key === "barracks" &&
           e.t > input.morning - 7 * 3600000 && e.t < input.morning);
         const morning = barracks && routes.rest.timeline.find(e => e.kind === "cost" &&
           e.key === "barracks" && e.level === barracks.level && e.t === input.morning);
         if (morning) {
-          suggestRoute("noNight", "data-earlier-rest",
-            clock(barracks.t) + " 的军营升级可等到 " + clock(morning.t),
-            "第 12 章仍在 " + clock(r.chapter12At) + " 通过，外城完成时间和木铁石结余相同。",
-            "查看拒绝熬夜");
+          // Compare the active tabs at their shared settlement time,
+          // never the amount carried at each route's own finish.
+          const sameTime = target.chapter12At === r.chapter12At && target.end === r.end;
+          const gain = target.comparisonValue - r.comparisonValue;
+          const sameStock = r.comparison.stock.every((v,i) => Math.abs(v - target.comparison.stock[i]) < 1e-5);
+          const title = clock(barracks.t) + " 的军营升级可等到 " + clock(morning.t);
+          if (sameTime && sameStock && !gain) {
+            if (!resting) suggestRoute("noNight", "data-earlier-rest", title,
+              "第 12 章仍在 " + clock(r.chapter12At) + " 通过，外城完成时间和木铁石结余相同。",
+              "查看拒绝熬夜");
+          } else if (!common.millFirst && routes.yield.chapter12At === routes.fastest.chapter12At &&
+                     Number.isFinite(gain)) {
+            const timing = sameTime
+              ? "第 12 章仍在 " + clock(r.chapter12At) + " 通过，外城完成时间不变。"
+              : "第 12 章　" + changeTime(r.chapter12At, target.chapter12At) +
+                "\n外城完成　" + changeTime(r.end, target.end);
+            const diff = gain ? "结余" + (gain > 0 ? "多 " : "少 ") +
+              Math.abs(gain).toLocaleString("zh-CN") + " 资源" : sameStock ? "结余相同" : "总量相同，木铁石分配不同";
+            suggestRoute(resting ? "investment" : "noNight", "data-night-compare",
+              resting ? "改在 " + clock(barracks.t) + " 升军营" : title,
+              timing + "\n到 " + clock(comparisonAt) + " " + diff + "。",
+              resting ? "查看最高收益" : "查看拒绝熬夜");
+          }
         }
       }
       if (!freeOpening && common?.reserve) {
