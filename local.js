@@ -353,7 +353,7 @@ window.northArmyOutdated = (result, input) => {
          input.stock?.[0] < 270000 && input.stock.every(n => n === input.stock[0]) &&
          input.production?.every(n => n === input.production[0])) ||
        (!result.surplusRevision && basicStore({ surplus: true })) ||
-       ((result.delayedCreditRevision ?? 0) < 5 && basicStore({ delayed: true })) ||
+       ((result.delayedCreditRevision ?? 0) < 6 && basicStore({ delayed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ timed: true })) ||
        (!result.fixedIncomeRevision && basicStore({ fixed: true })))) {
     const lv = input.levels;
@@ -4223,6 +4223,31 @@ window.localRender = (root, result, input, selected, troopChecks) => {
             ["外城完成", r.end, other.end]]);
         orderCard.querySelector("small").after(carryStock(r));
       }
+      if (!freeOpening && common?.delayedCredit && id !== "rest" &&
+          routes.rest?.chapter12At === r.chapter12At && routes.rest.end === r.end &&
+          r.comparison.stock.every((v,i) => Math.abs(v - routes.rest.comparison.stock[i]) < 1e-5)) {
+        const barracks = r.timeline.find(e => e.kind === "cost" && e.key === "barracks" &&
+          e.t > input.morning - 7 * 3600000 && e.t < input.morning);
+        const morning = barracks && routes.rest.timeline.find(e => e.kind === "cost" &&
+          e.key === "barracks" && e.level === barracks.level && e.t === input.morning);
+        if (morning) {
+          const box = document.createElement("div");
+          box.className = "offline-refine north-route-switch";
+          box.innerHTML = '<div><strong></strong><small></small></div>' +
+            '<button type="button" class="secondary" data-earlier-rest>查看拒绝熬夜</button>';
+          box.querySelector("strong").textContent = clock(barracks.t) + " 的军营升级可等到 " + clock(morning.t);
+          box.querySelector("small").textContent = "第 12 章仍在 " + clock(r.chapter12At) +
+            " 通过，外城完成时间和木铁石结余相同。";
+          box.querySelector("button").onclick = event => {
+            event.stopPropagation();
+            if (root.dataset.state === "stale") return;
+            const tab = '[data-economic-route="noNight"]';
+            panel.querySelector(tab).click();
+            panel.querySelector(tab).focus();
+          };
+          hero.querySelector(".time-cards").after(box);
+        }
+      }
       if (!freeOpening && common?.reserve) {
         const block = document.createElement("div");
         block.className = "north-route-switch north-reserves";
@@ -4267,7 +4292,13 @@ window.localRender = (root, result, input, selected, troopChecks) => {
           block.append(button);
         }
         const note = document.createElement("small");
-        note.textContent = "点选一行，同步切换三条路线。";
+        const remaining = r.timeline.filter(e => e.t > r.chapter12At && e.pool === "自选资源");
+        const lots = remaining.reduce((sum,e) => sum + e.count, 0);
+        note.textContent = lots
+          ? "过章后还有 " + (lots / 10) + " 万自选，" +
+            remaining.map(e => clock(e.t) + " 兑" + "木铁石"[e.resource] + " " + e.count / 10 + " 万").join("、") +
+            "。下方库存已计入。"
+          : "点选一行，同步切换三条路线。";
         block.append(note, carryStock(r));
         hero?.querySelector(".time-cards")?.after(block);
       }
