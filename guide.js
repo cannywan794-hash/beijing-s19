@@ -1871,13 +1871,13 @@ window.northSimBackup = ({
 
   // Future income is an optional schedule, never a stock adjustment.
   // Preserve every existing chapter 13 row, including incomplete edits.
-  function offerReceipts(dialog, pending, mount) {
+  function offerReceipts(dialog, pending, mount, available) {
     if (!pending?.length) return;
     const box = document.createElement("section");
     box.className = "north-carry-supplies";
     const fields = ["Time","Flexible","W","I","S","TimeRows"].map(k => byId("seasonalCurrent" + k));
     const before = fields.map(el => el?.value);
-    const busy = fields.some(el => !el || el.disabled || !mount.contains(el)) ||
+    const busy = fields.some(el => !el || !available(el) || !mount.contains(el)) ||
       (before[0] && before[0] !== "07:00") || before.slice(1,5).some(v => v && v !== "0") ||
       (before[5] && before[5] !== "[]");
     const message = document.createElement("p");
@@ -2143,7 +2143,12 @@ window.northSimBackup = ({
     const backToThird = target === "chapter1415" &&
       byId("farm4").dataset.farmMode === "remaining" &&
       (date < nextReset || (date === nextReset && time < "07:00"));
-    const available = el => !el.disabled || (backToThird &&
+    // The destination may be showing a later reset than this ledger.
+    // Applying the incoming schedule reopens today's receipt controls.
+    // Only permit fields disabled by that reset, never unrelated locks.
+    const backToSecond = second && (date < nextReset || (date === nextReset && time < "07:00"));
+    const available = el => !el.disabled ||
+      (backToSecond && el.hasAttribute("data-disabled-by-reset")) || (backToThird &&
       byId("farm4").dataset.farmMode === "remaining" &&
       (el.id === "farm3" || (el.id === "milType3" && Number(byId("milFarm3").value) > 0)));
     const existing = resources.some(([el]) => el.value !== "") || movingDay;
@@ -2196,7 +2201,7 @@ window.northSimBackup = ({
     const career = !mismatch && offerCareer(dialog, target, data.career);
     const times = !fourth ? offerTimes(dialog, mount, data, career, fresh) : null;
     const supplies = !mismatch && offerSupplies(dialog, target, data.balance);
-    const receipts = second && offerReceipts(dialog, data.pending, mount);
+    const receipts = second && offerReceipts(dialog, data.pending, mount, available);
     if (mismatch) {
       allow.parentElement.hidden = true;
       status.textContent = mismatch;
@@ -3575,6 +3580,8 @@ window.northReceipts = (root, day, attachClocks) => {
         text.hidden = !text.textContent;
       }
       update(time, flex, fixed, message);
+      if (current && day === 2)
+        for (const el of [time,flex,...fixed]) el.toggleAttribute("data-disabled-by-reset",ended);
       Array.from(rows.children).forEach((el, i) => {
         el.querySelector("strong").textContent = "第 " + (i + 2) + " 笔";
         const [input, credit, ...amounts] = el.querySelectorAll("input");
